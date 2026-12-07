@@ -1,4 +1,4 @@
-﻿import { useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { apiRequest, saveSession } from "../lib/api";
 import type { UserProfile } from "../types/api";
 
@@ -40,19 +40,35 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4">
       <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
-        <h1 className="text-xl font-semibold text-slate-900">
-          Dasboard Manajemen PT Putra Artha Solusindo
-        </h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <div className="flex items-center gap-3 mb-4">
+          <img
+            src="/logo-pas.jpg"
+            alt="Logo PT Putra Artha Solusindo"
+            width={44}
+            height={44}
+            className="h-11 w-11 rounded-lg object-contain border border-slate-100 bg-white p-1"
+          />
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-orange-600">
+              PT Putra Artha Solusindo
+            </p>
+            <h1 className="text-lg font-semibold text-slate-900">
+              Dasboard Manajemen
+            </h1>
+          </div>
+        </div>
+
+        <p className="text-sm text-slate-500">
           Masuk menggunakan akun Karyawan atau Direktur.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700">
+            <label htmlFor="login-email" className="block text-sm font-medium text-slate-700">
               Email
             </label>
             <input
+              id="login-email"
               type="email"
               required
               value={email}
@@ -63,10 +79,11 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700">
+            <label htmlFor="login-password" className="block text-sm font-medium text-slate-700">
               Password
             </label>
             <input
+              id="login-password"
               type="password"
               required
               value={password}

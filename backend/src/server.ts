@@ -1,7 +1,6 @@
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
-import swaggerUi from "swagger-ui-express";
 import { swaggerSpec } from "./config/swagger";
 import { supabase } from "./config/supabase";
 import authRoutes from "./routes/auth.routes";
@@ -22,7 +21,6 @@ app.use((_req, res, next) => {
   next();
 });
 
-// Restrict cross-origin requests to explicit frontend domains
 const configuredOrigins = (
   process.env.ALLOWED_ORIGINS ||
   "https://pas-dashboard-pink.vercel.app,http://localhost:5173"
@@ -48,7 +46,6 @@ const corsOptions: cors.CorsOptions = {
 app.use(cors(corsOptions));
 app.use(express.json({ limit: "1mb" }));
 
-// Mitigate brute-force login attempts per client IP within a 15-minute window
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
 
 app.use("/api/auth/login", (req, res, next) => {
@@ -99,23 +96,39 @@ app.get("/", (_req, res) => {
 });
 
 if (swaggerEnabled) {
-  const swaggerCdnBase = "https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.17.14";
+  const swaggerHtml = `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>API Dasboard Manajemen PTPutraArthaSolusindo</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.17.14/swagger-ui.min.css" />
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.17.14/swagger-ui-bundle.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.17.14/swagger-ui-standalone-preset.min.js"></script>
+  <script>
+    window.onload = function () {
+      window.ui = SwaggerUIBundle({
+        url: "/api-docs.json",
+        dom_id: "#swagger-ui",
+        presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
+        layout: "StandaloneLayout"
+      });
+    };
+  </script>
+</body>
+</html>`;
 
   app.get("/api-docs.json", (_req, res) => {
     res.json(swaggerSpec);
   });
 
-  app.use(
-    "/api-docs",
-    swaggerUi.serve,
-    swaggerUi.setup(swaggerSpec, {
-      customCssUrl: `${swaggerCdnBase}/swagger-ui.min.css`,
-      customJs: [
-        `${swaggerCdnBase}/swagger-ui-bundle.min.js`,
-        `${swaggerCdnBase}/swagger-ui-standalone-preset.min.js`,
-      ],
-    })
-  );
+  app.get(["/api-docs", "/api-docs/"], (_req, res) => {
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.send(swaggerHtml);
+  });
 }
 
 app.get("/api/health", async (_req, res) => {

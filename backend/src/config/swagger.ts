@@ -30,8 +30,9 @@ const options: swaggerJsdoc.Options = {
     },
   },
   apis: [
+    path.resolve(__dirname, "../routes/*.ts"),
+    path.resolve(__dirname, "../routes/*.js"),
     path.join(process.cwd(), "src/routes/*.ts"),
-    path.join(process.cwd(), "dist/src/routes/*.js"),
   ],
 };
 

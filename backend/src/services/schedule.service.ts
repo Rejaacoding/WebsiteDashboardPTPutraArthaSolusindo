@@ -1,0 +1,345 @@
+﻿import { supabase } from "../config/supabase";
+import type {
+  CreateScheduleInput,
+  ScheduleStatus,
+  UserRole,
+} from "../types";
+
+// Fungsi murni untuk mengecek irisan dua rentang waktu
+export function hasTimeOverlap(
+  startA: string,
+  endA: string,
+  startB: string,
+  endB: string
+): boolean {
+  const aStart = new Date(startA).getTime();
+  const aEnd = new Date(endA).getTime();
+  const bStart = new Date(startB).getTime();
+  const bEnd = new Date(endB).getTime();
+
+  if ([aStart, aEnd, bStart, bEnd].some(Number.isNaN)) {
+    return false;
+  }
+
+  return aStart < bEnd && aEnd > bStart;
+}
+
+// Fungsi murni validasi form pengajuan jadwal (W2)
+export function validateSchedulePayload(input: Partial<CreateScheduleInput>): string | null {
+  if (!input.title?.trim()) return "Nama pekerjaan wajib diisi.";
+  if (!input.client_location?.trim()) return "Klien atau lokasi wajib diisi.";
+  if (!input.category?.trim()) return "Kategori pekerjaan wajib diisi.";
+  if (!input.planned_start || !input.planned_end) {
+    return "Waktu mulai dan selesai rencana wajib diisi.";
+  }
+
+  const start = new Date(input.planned_start).getTime();
+  const end = new Date(input.planned_end).getTime();
+
+  if (Number.isNaN(start) || Number.isNaN(end)) {
+    return "Format tanggal dan jam tidak valid.";
+  }
+
+  if (end <= start) {
+    return "Waktu selesai rencana harus lebih akhir dari waktu mulai.";
+  }
+
+    if (input.participant_ids !== undefined) {
+    if (!Array.isArray(input.participant_ids)) {
+      return "participant_ids harus berupa array UUID.";
+    }
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const hasInvalidUuid = input.participant_ids.some((id) => typeof id !== "string" || !uuidRegex.test(id));
+    if (hasInvalidUuid) {
+      return "Setiap item pada participant_ids harus berformat UUID yang valid.";
+    }
+  }
+
+  return null;
+}
+
+// Cek bentrok jadwal berstatus approved milik karyawan terkait
+export async function checkScheduleConflict(
+  userId: string,
+  plannedStart: string,
+  plannedEnd: string,
+  excludeScheduleId?: string
+) {
+  let query = supabase
+    .from("work_schedules")
+    .select("id, title, client_location, planned_start, planned_end, status")
+    .eq("created_by", userId)
+    .in("status", ["approved", "pending"]);
+
+  if (excludeScheduleId) {
+    query = query.neq("id", excludeScheduleId);
+  }
+
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+
+  const conflicts = (data || []).filter((item) =>
+    hasTimeOverlap(plannedStart, plannedEnd, item.planned_start, item.planned_end)
+  );
+
+  return {
+    has_conflict: conflicts.length > 0,
+    conflicts,
+  };
+}
+
+// Ambil daftar jadwal sesuai peran (W1 Karyawan vs W8/W11 Direktur)
+export async function listSchedules(
+  userId: string,
+  role: UserRole,
+  statusFilter?: string
+) {
+  let query = supabase
+    .from("work_schedules")
+    .select(
+      `
+      *,
+      creator:profiles!work_schedules_created_by_fkey(id, full_name, jabatan),
+      schedule_participants(profile_id)
+    `
+    )
+    .order("planned_start", { ascending: true });
+
+  if (statusFilter) {
+    query = query.eq("status", statusFilter);
+  }
+
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+
+  const rows = (data || []).map((row) => ({
+    ...row,
+    participant_ids: Array.isArray(row.schedule_participants)
+      ? row.schedule_participants.map((p: { profile_id: string }) => p.profile_id)
+      : [],
+  }));
+
+  if (role === "direktur") {
+    return rows;
+  }
+
+  return rows.filter(
+    (item) =>
+      item.created_by === userId ||
+      (item.participant_ids && item.participant_ids.includes(userId))
+  );
+}
+
+// Buat jadwal baru sebagai draft atau langsung pending (W2)
+// TODO: Konfirmasi aturan kantor terkait hak klaim pada jadwal tim (PIC vs per anggota)
+export async function createSchedule(userId: string, input: CreateScheduleInput) {
+  const initialStatus: ScheduleStatus = input.submit_now ? "pending" : "draft";
+
+  const { data: created, error } = await supabase
+    .from("work_schedules")
+    .insert({
+      created_by: userId,
+      title: input.title.trim(),
+      client_location: input.client_location.trim(),
+      category: input.category.trim(),
+      planned_start: input.planned_start,
+      planned_end: input.planned_end,
+      description: input.description?.trim() || null,
+      status: initialStatus,
+    })
+    .select()
+    .single();
+
+  if (error || !created) {
+    throw new Error(error?.message || "Gagal menyimpan jadwal kerja.");
+  }
+
+  const participantIds = Array.from(new Set(input.participant_ids || [])).filter(
+    (pid) => pid !== userId
+  );
+
+  if (participantIds.length > 0) {
+    const participantRows = participantIds.map((profile_id) => ({
+      schedule_id: created.id,
+      profile_id,
+    }));
+
+    const { error: partError } = await supabase
+      .from("schedule_participants")
+      .insert(participantRows);
+
+    if (partError) {
+      throw new Error(partError.message);
+    }
+  }
+
+  return {
+    ...created,
+    participant_ids: participantIds,
+  };
+}
+
+// Ubah jadwal draft atau revisi jadwal rejected (W1 / W2)
+export async function updateSchedule(
+  scheduleId: string,
+  userId: string,
+  input: CreateScheduleInput
+) {
+  const { data: existing, error: fetchError } = await supabase
+    .from("work_schedules")
+    .select("id, created_by, status")
+    .eq("id", scheduleId)
+    .single();
+
+  if (fetchError || !existing) {
+    return { error: "Jadwal tidak ditemukan.", code: 404 };
+  }
+
+  if (existing.created_by !== userId) {
+    return { error: "Anda tidak berhak mengubah jadwal milik orang lain.", code: 403 };
+  }
+
+  if (!["draft", "rejected"].includes(existing.status)) {
+    return {
+      error: "Hanya jadwal berstatus draft atau rejected yang dapat diubah.",
+      code: 400,
+    };
+  }
+
+  const nextStatus: ScheduleStatus = input.submit_now ? "pending" : "draft";
+
+  const { data: updated, error: updateError } = await supabase
+    .from("work_schedules")
+    .update({
+      title: input.title.trim(),
+      client_location: input.client_location.trim(),
+      category: input.category.trim(),
+      planned_start: input.planned_start,
+      planned_end: input.planned_end,
+      description: input.description?.trim() || null,
+      status: nextStatus,
+      rejection_note: input.submit_now ? null : undefined,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", scheduleId)
+    .select()
+    .single();
+
+  if (updateError || !updated) {
+    throw new Error(updateError?.message || "Gagal memperbarui jadwal.");
+  }
+
+  if (input.participant_ids) {
+    await supabase.from("schedule_participants").delete().eq("schedule_id", scheduleId);
+    const participantIds = Array.from(new Set(input.participant_ids)).filter(
+      (pid) => pid !== userId
+    );
+    if (participantIds.length > 0) {
+      await supabase.from("schedule_participants").insert(
+        participantIds.map((profile_id) => ({ schedule_id: scheduleId, profile_id }))
+      );
+    }
+  }
+
+  return { data: updated };
+}
+
+// Kirim jadwal draft/rejected menjadi pending (W1 / W2)
+export async function submitSchedule(scheduleId: string, userId: string) {
+  const { data: existing, error: fetchError } = await supabase
+    .from("work_schedules")
+    .select("id, created_by, status")
+    .eq("id", scheduleId)
+    .single();
+
+  if (fetchError || !existing) {
+    return { error: "Jadwal tidak ditemukan.", code: 404 };
+  }
+
+  if (existing.created_by !== userId) {
+    return { error: "Anda tidak berhak mengirim jadwal milik orang lain.", code: 403 };
+  }
+
+  if (!["draft", "rejected"].includes(existing.status)) {
+    return {
+      error: "Jadwal sudah dikirim atau sudah diproses.",
+      code: 400,
+    };
+  }
+
+  const { data: updated, error } = await supabase
+    .from("work_schedules")
+    .update({
+      status: "pending",
+      rejection_note: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", scheduleId)
+    .select()
+    .single();
+
+  if (error || !updated) {
+    throw new Error(error?.message || "Gagal mengirim pengajuan jadwal.");
+  }
+
+  // TODO: Konfirmasi kanal notifikasi resmi ke Direktur (in-app, email, atau WhatsApp)
+  return { data: updated };
+}
+
+// Direktur menyetujui atau menolak jadwal (W8)
+export async function reviewSchedule(
+  scheduleId: string,
+  decision: "approved" | "rejected",
+  rejectionNote?: string
+) {
+  if (decision === "rejected" && !rejectionNote?.trim()) {
+    return { error: "Alasan penolakan wajib diisi saat menolak jadwal.", code: 400 };
+  }
+
+  const { data: existing, error: fetchError } = await supabase
+    .from("work_schedules")
+    .select("id, status")
+    .eq("id", scheduleId)
+    .single();
+
+  if (fetchError || !existing) {
+    return { error: "Jadwal tidak ditemukan.", code: 404 };
+  }
+
+  if (existing.status !== "pending") {
+    return {
+      error: "Hanya jadwal berstatus pending yang dapat disetujui atau ditolak.",
+      code: 400,
+    };
+  }
+
+  const { data: updated, error } = await supabase
+    .from("work_schedules")
+    .update({
+      status: decision,
+      rejection_note: decision === "rejected" ? rejectionNote!.trim() : null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", scheduleId)
+    .select()
+    .single();
+
+  if (error || !updated) {
+    throw new Error(error?.message || "Gagal memperbarui status persetujuan jadwal.");
+  }
+
+  return { data: updated };
+}
+
+// Daftar rekan kerja untuk dropdown opsional pada form W2
+export async function listEmployees() {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, full_name, jabatan, role")
+    .eq("role", "karyawan")
+    .order("full_name", { ascending: true });
+
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+

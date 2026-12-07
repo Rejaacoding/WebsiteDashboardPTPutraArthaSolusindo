@@ -1,0 +1,381 @@
+﻿import { Router } from "express";
+import {
+  authenticateToken,
+  authorizeRole,
+  type AuthRequest,
+} from "../middlewares/auth.middleware";
+import {
+  checkScheduleConflict,
+  createSchedule,
+  listEmployees,
+  listSchedules,
+  reviewSchedule,
+  submitSchedule,
+  updateSchedule,
+  validateSchedulePayload,
+} from "../services/schedule.service";
+
+const router = Router();
+
+/**
+ * @openapi
+ * /api/schedules/employees:
+ *   get:
+ *     summary: Ambil daftar karyawan untuk pilihan rekan kerja opsional (W2)
+ *     tags: [Schedules]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Daftar karyawan aktif
+ */
+router.get("/employees", authenticateToken, async (_req, res) => {
+  try {
+    const employees = await listEmployees();
+    res.json({ data: employees });
+  } catch (err) {
+    res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+  }
+});
+
+/**
+ * @openapi
+ * /api/schedules/check-conflict:
+ *   get:
+ *     summary: Cek bentrok waktu pengajuan jadwal (W2)
+ *     tags: [Schedules]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: planned_start
+ *         required: true
+ *         schema:
+ *           type: string
+ *           example: 2026-12-09T09:00:00+07:00
+ *       - in: query
+ *         name: planned_end
+ *         required: true
+ *         schema:
+ *           type: string
+ *           example: 2026-12-09T15:00:00+07:00
+ *     responses:
+ *       200:
+ *         description: Hasil pemeriksaan bentrok jadwal
+ */
+router.get("/check-conflict", authenticateToken, async (req: AuthRequest, res) => {
+  const plannedStart = String(req.query.planned_start || "");
+  const plannedEnd = String(req.query.planned_end || "");
+  const excludeId = req.query.exclude_id ? String(req.query.exclude_id) : undefined;
+
+  if (!plannedStart || !plannedEnd) {
+    res.status(400).json({ message: "Parameter planned_start dan planned_end wajib diisi." });
+    return;
+  }
+
+  try {
+    const result = await checkScheduleConflict(req.user!.id, plannedStart, plannedEnd, excludeId);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+  }
+});
+
+/**
+ * @openapi
+ * /api/schedules:
+ *   get:
+ *     summary: Ambil daftar jadwal kerja (W1 Karyawan, W8 Antrean, W11 Kalender Tim)
+ *     tags: [Schedules]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: status
+ *         required: false
+ *         schema:
+ *           type: string
+ *           enum: [draft, pending, approved, rejected, completed]
+ *     responses:
+ *       200:
+ *         description: Daftar jadwal kerja sesuai hak akses peran
+ */
+router.get("/", authenticateToken, async (req: AuthRequest, res) => {
+  const statusFilter = req.query.status ? String(req.query.status) : undefined;
+
+  try {
+    const schedules = await listSchedules(req.user!.id, req.user!.role, statusFilter);
+    res.json({ data: schedules });
+  } catch (err) {
+    res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+  }
+});
+
+/**
+ * @openapi
+ * /api/schedules:
+ *   post:
+ *     summary: Ajukan jadwal kerja baru sebagai draft atau langsung pending (W2)
+ *     tags: [Schedules]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [title, client_location, category, planned_start, planned_end]
+ *             properties:
+ *               title:
+ *                 type: string
+ *                 example: Instalasi Kabel & Access Point Klien PSP
+ *               client_location:
+ *                 type: string
+ *                 example: PT PSP Surabaya
+ *               category:
+ *                 type: string
+ *                 example: Instalasi
+ *               planned_start:
+ *                 type: string
+ *                 example: 2026-12-09T09:00:00+07:00
+ *               planned_end:
+ *                 type: string
+ *                 example: 2026-12-09T15:00:00+07:00
+ *               description:
+ *                 type: string
+ *                 example: Penarikan kabel UTP dan konfigurasi AP lantai 2
+ *               submit_now:
+ *                 type: boolean
+ *                 example: true
+ *               participant_ids:
+ *                 type: array
+ *                 example: []
+ *                 items:
+ *                   type: string
+ *     responses:
+ *       201:
+ *         description: Jadwal kerja berhasil disimpan
+ *       400:
+ *         description: Input tidak valid
+ */
+router.post(
+  "/",
+  authenticateToken,
+  authorizeRole("karyawan"),
+  async (req: AuthRequest, res) => {
+    const validationError = validateSchedulePayload(req.body);
+    if (validationError) {
+      res.status(400).json({ message: validationError });
+      return;
+    }
+
+    try {
+      const created = await createSchedule(req.user!.id, req.body);
+      res.status(201).json({
+        message: req.body.submit_now
+          ? "Jadwal kerja dikirim untuk persetujuan Direktur."
+          : "Jadwal kerja disimpan sebagai draft.",
+        data: created,
+      });
+    } catch (err) {
+      res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+    }
+  }
+);
+
+/**
+ * @openapi
+ * /api/schedules/{id}:
+ *   put:
+ *     summary: Ubah jadwal draft atau revisi jadwal yang ditolak (W1 / W2)
+ *     tags: [Schedules]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [title, client_location, category, planned_start, planned_end]
+ *             properties:
+ *               title:
+ *                 type: string
+ *               client_location:
+ *                 type: string
+ *               category:
+ *                 type: string
+ *               planned_start:
+ *                 type: string
+ *               planned_end:
+ *                 type: string
+ *               description:
+ *                 type: string
+ *               submit_now:
+ *                 type: boolean
+ *     responses:
+ *       200:
+ *         description: Jadwal berhasil diperbarui
+ */
+router.put(
+  "/:id",
+  authenticateToken,
+  authorizeRole("karyawan"),
+  async (req: AuthRequest, res) => {
+    const validationError = validateSchedulePayload(req.body);
+    if (validationError) {
+      res.status(400).json({ message: validationError });
+      return;
+    }
+
+    try {
+      const result = await updateSchedule(String(req.params.id), req.user!.id, req.body);
+      if (result.error) {
+        res.status(result.code || 400).json({ message: result.error });
+        return;
+      }
+
+      res.json({ message: "Jadwal berhasil diperbarui.", data: result.data });
+    } catch (err) {
+      res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+    }
+  }
+);
+
+/**
+ * @openapi
+ * /api/schedules/{id}/submit:
+ *   patch:
+ *     summary: Kirim pengajuan jadwal dari draft atau rejected menjadi pending (W1 / W2)
+ *     tags: [Schedules]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Jadwal berhasil dikirim ke Direktur
+ */
+router.patch(
+  "/:id/submit",
+  authenticateToken,
+  authorizeRole("karyawan"),
+  async (req: AuthRequest, res) => {
+    try {
+      const result = await submitSchedule(String(req.params.id), req.user!.id);
+      if (result.error) {
+        res.status(result.code || 400).json({ message: result.error });
+        return;
+      }
+
+      res.json({ message: "Jadwal dikirim ke Direktur.", data: result.data });
+    } catch (err) {
+      res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+    }
+  }
+);
+
+/**
+ * @openapi
+ * /api/schedules/{id}/approve:
+ *   patch:
+ *     summary: Direktur menyetujui pengajuan jadwal kerja (W8)
+ *     tags: [Schedules]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Jadwal disetujui dan tampil di kalender
+ */
+router.patch(
+  "/:id/approve",
+  authenticateToken,
+  authorizeRole("direktur"),
+  async (req, res) => {
+    try {
+      const result = await reviewSchedule(String(req.params.id), "approved");
+      if (result.error) {
+        res.status(result.code || 400).json({ message: result.error });
+        return;
+      }
+
+      res.json({ message: "Jadwal kerja disetujui.", data: result.data });
+    } catch (err) {
+      res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+    }
+  }
+);
+
+/**
+ * @openapi
+ * /api/schedules/{id}/reject:
+ *   patch:
+ *     summary: Direktur menolak pengajuan jadwal kerja dengan alasan wajib (W8)
+ *     tags: [Schedules]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [rejection_note]
+ *             properties:
+ *               rejection_note:
+ *                 type: string
+ *                 example: Prioritaskan kunjungan darurat ke klien lain terlebih dahulu.
+ *     responses:
+ *       200:
+ *         description: Jadwal ditolak dan dikembalikan ke karyawan untuk revisi
+ *       400:
+ *         description: Alasan penolakan belum diisi
+ */
+router.patch(
+  "/:id/reject",
+  authenticateToken,
+  authorizeRole("direktur"),
+  async (req, res) => {
+    try {
+      const result = await reviewSchedule(
+        String(req.params.id),
+        "rejected",
+        req.body?.rejection_note
+      );
+      if (result.error) {
+        res.status(result.code || 400).json({ message: result.error });
+        return;
+      }
+
+      res.json({ message: "Jadwal kerja ditolak.", data: result.data });
+    } catch (err) {
+      res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+    }
+  }
+);
+
+export default router;
+

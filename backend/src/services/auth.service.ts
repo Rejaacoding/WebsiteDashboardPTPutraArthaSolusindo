@@ -3,14 +3,22 @@ import { supabase } from "../config/supabase";
 import type { JwtUserPayload } from "../types";
 
 export async function loginUser(email: string, password: string) {
+  const normalizedEmail = email.trim().toLowerCase();
+  const normalizedPassword = password.trim();
+
   const { data: profile, error } = await supabase
     .from("profiles")
     .select("id, email, password_hash, full_name, role, jabatan")
-    .eq("email", email.trim().toLowerCase())
+    .eq("email", normalizedEmail)
     .single();
 
-  // TODO: Ganti perbandingan plain text dengan bcryptjs sebelum serah terima produksi
-  if (error || !profile || profile.password_hash !== password) {
+  if (error || !profile) {
+    console.error("[AUTH DEBUG] Gagal mengambil profil:", normalizedEmail, error?.message);
+    return null;
+  }
+
+  if (profile.password_hash !== normalizedPassword) {
+    console.error("[AUTH DEBUG] Password tidak cocok untuk:", normalizedEmail);
     return null;
   }
 

@@ -28,6 +28,10 @@ app.get("/", (_req, res) => {
   res.redirect("/api-docs");
 });
 
+app.get("/api-docs.json", (_req, res) => {
+  res.json(swaggerSpec);
+});
+
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
 app.get("/api/health", async (_req, res) => {
@@ -55,7 +59,11 @@ app.get("/api/health", async (_req, res) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/schedules", scheduleRoutes);
 
-app.listen(PORT, () => {
-  console.log(`Backend berjalan di http://localhost:${PORT}`);
-  console.log(`Dokumentasi Swagger tersedia di http://localhost:${PORT}/api-docs`);
-});
+if (process.env.VERCEL !== "1") {
+  app.listen(PORT, () => {
+    console.log(`Backend berjalan di http://localhost:${PORT}`);
+    console.log(`Dokumentasi Swagger tersedia di http://localhost:${PORT}/api-docs`);
+  });
+}
+
+export default app;

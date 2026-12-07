@@ -1,4 +1,5 @@
-﻿import swaggerJsdoc from "swagger-jsdoc";
+﻿import path from "path";
+import swaggerJsdoc from "swagger-jsdoc";
 
 const options: swaggerJsdoc.Options = {
   definition: {
@@ -9,6 +10,10 @@ const options: swaggerJsdoc.Options = {
       description: "Dokumentasi REST API operasional internal PT Putra Artha Solusindo (Fase 1 & Fase 2).",
     },
     servers: [
+      {
+        url: "/",
+        description: "Active Server (Vercel / Local)",
+      },
       {
         url: "http://localhost:5000",
         description: "Local Development Server",
@@ -24,7 +29,7 @@ const options: swaggerJsdoc.Options = {
       },
     },
   },
-  apis: ["./src/routes/*.ts"],
+  apis: [path.join(process.cwd(), "src/routes/*.ts")],
 };
 
 export const swaggerSpec = swaggerJsdoc(options);

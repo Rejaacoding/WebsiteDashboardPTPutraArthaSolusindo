@@ -23,25 +23,29 @@ app.use((_req, res, next) => {
 });
 
 // Restrict cross-origin requests to explicit frontend domains
-const configuredOrigins = (process.env.ALLOWED_ORIGINS || "http://localhost:5173")
+const configuredOrigins = (
+  process.env.ALLOWED_ORIGINS ||
+  "https://pas-dashboard-pink.vercel.app,http://localhost:5173"
+)
   .split(",")
   .map((origin) => origin.trim().replace(/\/$/, ""))
   .filter(Boolean);
 
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      if (!origin) return callback(null, true);
-      const cleanOrigin = origin.replace(/\/$/, "");
-      if (configuredOrigins.includes("*") || configuredOrigins.includes(cleanOrigin)) {
-        return callback(null, true);
-      }
-      return callback(new Error(`Origin ${origin} tidak diizinkan oleh kebijakan CORS`));
-    },
-    credentials: true,
-  })
-);
+const corsOptions: cors.CorsOptions = {
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true);
+    const cleanOrigin = origin.replace(/\/$/, "");
+    if (configuredOrigins.includes("*") || configuredOrigins.includes(cleanOrigin)) {
+      return callback(null, true);
+    }
+    return callback(null, false);
+  },
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"],
+  credentials: true,
+};
 
+app.use(cors(corsOptions));
 app.use(express.json({ limit: "1mb" }));
 
 // Mitigate brute-force login attempts per client IP within a 15-minute window
@@ -49,7 +53,10 @@ const loginAttempts = new Map<string, { count: number; resetAt: number }>();
 
 app.use("/api/auth/login", (req, res, next) => {
   if (req.method !== "POST") return next();
-  const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() || req.ip || "unknown";
+  const ip =
+    (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() ||
+    req.ip ||
+    "unknown";
   const now = Date.now();
   const windowMs = 15 * 60 * 1000;
   const record = loginAttempts.get(ip);
@@ -74,7 +81,9 @@ app.use((req, res, next) => {
   const start = Date.now();
   res.on("finish", () => {
     const duration = Date.now() - start;
-    console.log(`[${new Date().toISOString()}] ${req.method} ${req.originalUrl} -> ${res.statusCode} (${duration}ms)`);
+    console.log(
+      `[${new Date().toISOString()}] ${req.method} ${req.originalUrl} -> ${res.statusCode} (${duration}ms)`
+    );
   });
   next();
 });
@@ -90,10 +99,23 @@ app.get("/", (_req, res) => {
 });
 
 if (swaggerEnabled) {
+  const swaggerCdnBase = "https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.17.14";
+
   app.get("/api-docs.json", (_req, res) => {
     res.json(swaggerSpec);
   });
-  app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+
+  app.use(
+    "/api-docs",
+    swaggerUi.serve,
+    swaggerUi.setup(swaggerSpec, {
+      customCssUrl: `${swaggerCdnBase}/swagger-ui.min.css`,
+      customJs: [
+        `${swaggerCdnBase}/swagger-ui-bundle.min.js`,
+        `${swaggerCdnBase}/swagger-ui-standalone-preset.min.js`,
+      ],
+    })
+  );
 }
 
 app.get("/api/health", async (_req, res) => {

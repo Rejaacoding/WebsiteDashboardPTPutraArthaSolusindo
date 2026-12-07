@@ -1,4 +1,4 @@
-﻿Dasboard Manajemen PT Putra Artha Solusindo
+Dasboard Manajemen PT Putra Artha Solusindo
 ===========================================
 
 Sistem informasi operasional internal untuk pengelolaan jadwal kerja lapangan dan kantor, persetujuan Direktur, laporan hasil kerja (work report), dan klaim biaya operasional PT Putra Artha Solusindo.
@@ -6,9 +6,9 @@ Sistem informasi operasional internal untuk pengelolaan jadwal kerja lapangan da
 1. Akses Live Server (Preview Demo 1)
 --------------------------------------
 
-* **Aplikasi Web (Frontend):** `{{GANTI_DENGAN_URL_VERCEL_FRONTEND}}`
-* **REST API & Dokumentasi Swagger (Backend):** `{{GANTI_DENGAN_URL_VERCEL_BACKEND}}/api-docs`
-* **Status Server & Database:** `{{GANTI_DENGAN_URL_VERCEL_BACKEND}}/api/health`
+* **Aplikasi Web (Frontend):** `https://pas-dashboard-pink.vercel.app`
+* **REST API & Dokumentasi Swagger (Backend):** `https://pas-dashboard-backend.vercel.app/api-docs`
+* **Status Server & Database:** `https://pas-dashboard-backend.vercel.app/api/health`
 
 ### Akun Pengujian (Simulasi Demo 1)
 

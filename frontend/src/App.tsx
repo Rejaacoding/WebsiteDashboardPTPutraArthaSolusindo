@@ -1,5 +1,12 @@
-﻿import { useState } from "react";
-import { BrowserRouter, Routes, Route, Navigate, Link, useLocation } from "react-router-dom";
+﻿import { useEffect, useState } from "react";
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+  Link,
+  useLocation,
+} from "react-router-dom";
 import {
   Calendar,
   FilePlus,
@@ -8,8 +15,20 @@ import {
   ClipboardCheck,
   Users,
   ShieldCheck,
+  LogOut,
 } from "lucide-react";
-import type { UserRole } from "./types/database";
+import {
+  apiRequest,
+  clearSession,
+  getStoredToken,
+  getStoredUser,
+} from "./lib/api";
+import type { UserProfile } from "./types/api";
+import { LoginPage } from "./pages/LoginPage";
+import { KalenderKaryawanPage } from "./pages/karyawan/KalenderKaryawanPage";
+import { AjukanJadwalPage } from "./pages/karyawan/AjukanJadwalPage";
+import { PersetujuanPage } from "./pages/direktur/PersetujuanPage";
+import { KalenderTimPage } from "./pages/direktur/KalenderTimPage";
 
 function PlaceholderScreen({ code, title }: { code: string; title: string }) {
   return (
@@ -19,19 +38,19 @@ function PlaceholderScreen({ code, title }: { code: string; title: string }) {
       </span>
       <h1 className="mt-2 text-xl font-bold text-slate-900">{title}</h1>
       <p className="mt-1 text-sm text-slate-500">
-        Kerangka halaman siap diisi komponen UI sesuai alur bisnis PT Putra Artha Solusindo.
+        Akan dikerjakan pada Fase 3–5 setelah Demo 1 (Jadwal Kerja) selesai diuji.
       </p>
     </div>
   );
 }
 
 function DashboardLayout({
-  role,
-  setRole,
+  user,
+  onLogout,
   children,
 }: {
-  role: UserRole;
-  setRole: (r: UserRole) => void;
+  user: UserProfile;
+  onLogout: () => void;
   children: React.ReactNode;
 }) {
   const location = useLocation();
@@ -49,7 +68,7 @@ function DashboardLayout({
     { path: "/direktur/kalender-tim", label: "Kalender Tim (W11)", icon: Users },
   ];
 
-  const menus = role === "karyawan" ? karyawanMenus : direkturMenus;
+  const menus = user.role === "karyawan" ? karyawanMenus : direkturMenus;
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900">
@@ -87,31 +106,20 @@ function DashboardLayout({
 
       <div className="flex flex-1 flex-col">
         <header className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-3">
-          <span className="text-sm text-slate-500">
-            Mode Tampilan: <strong className="uppercase text-slate-900">{role}</strong>
-          </span>
-          <div className="flex gap-2">
-            <button
-              onClick={() => setRole("karyawan")}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium ${
-                role === "karyawan"
-                  ? "bg-slate-900 text-white"
-                  : "border border-slate-200 text-slate-600"
-              }`}
-            >
-              Simulasi Karyawan
-            </button>
-            <button
-              onClick={() => setRole("direktur")}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium ${
-                role === "direktur"
-                  ? "bg-slate-900 text-white"
-                  : "border border-slate-200 text-slate-600"
-              }`}
-            >
-              Simulasi Direktur
-            </button>
+          <div className="text-sm text-slate-600">
+            Masuk sebagai <strong className="text-slate-900">{user.full_name}</strong>{" "}
+            <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold uppercase text-slate-700">
+              {user.role}
+            </span>
           </div>
+
+          <button
+            onClick={onLogout}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Keluar
+          </button>
         </header>
 
         <main className="flex-1 p-6">{children}</main>
@@ -121,28 +129,75 @@ function DashboardLayout({
 }
 
 export default function App() {
-  const [role, setRole] = useState<UserRole>("karyawan");
+  const [user, setUser] = useState<UserProfile | null>(() =>
+    getStoredUser<UserProfile>()
+  );
+  const [checkingSession, setCheckingSession] = useState<boolean>(
+    Boolean(getStoredToken())
+  );
+
+  useEffect(() => {
+    const token = getStoredToken();
+    if (!token) {
+      setCheckingSession(false);
+      return;
+    }
+
+    apiRequest<{ user: UserProfile }>("/api/auth/me")
+      .then((res) => setUser(res.user))
+      .catch(() => {
+        clearSession();
+        setUser(null);
+      })
+      .finally(() => setCheckingSession(false));
+  }, []);
+
+  function handleLogout() {
+    clearSession();
+    setUser(null);
+  }
+
+  if (checkingSession) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
+        Memeriksa sesi pengguna...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginPage onLoginSuccess={(loggedInUser) => setUser(loggedInUser)} />;
+  }
+
+  const defaultHome =
+    user.role === "karyawan" ? "/karyawan/kalender" : "/direktur/persetujuan";
 
   return (
     <BrowserRouter>
-      <DashboardLayout role={role} setRole={setRole}>
+      <DashboardLayout user={user} onLogout={handleLogout}>
         <Routes>
+          <Route path="/" element={<Navigate to={defaultHome} replace />} />
+
+          {/* Rute Karyawan */}
           <Route
-            path="/"
+            path="/karyawan/kalender"
             element={
-              <Navigate
-                to={role === "karyawan" ? "/karyawan/kalender" : "/direktur/persetujuan"}
-                replace
-              />
+              user.role === "karyawan" ? (
+                <KalenderKaryawanPage />
+              ) : (
+                <Navigate to={defaultHome} replace />
+              )
             }
           />
           <Route
-            path="/karyawan/kalender"
-            element={<PlaceholderScreen code="W1 / W4 / W5" title="Kalender Kerja, Selesai Tugas & Work Report" />}
-          />
-          <Route
             path="/karyawan/ajukan-jadwal"
-            element={<PlaceholderScreen code="W2" title="Ajukan Jadwal Kerja" />}
+            element={
+              user.role === "karyawan" ? (
+                <AjukanJadwalPage />
+              ) : (
+                <Navigate to={defaultHome} replace />
+              )
+            }
           />
           <Route
             path="/karyawan/ajukan-cuti"
@@ -156,14 +211,30 @@ export default function App() {
             path="/karyawan/klaim-saya"
             element={<PlaceholderScreen code="W7" title="Daftar Klaim Saya" />}
           />
+
+          {/* Rute Direktur */}
           <Route
             path="/direktur/persetujuan"
-            element={<PlaceholderScreen code="W8 / W9 / W10" title="Persetujuan Jadwal, Cuti & Tinjau Klaim" />}
+            element={
+              user.role === "direktur" ? (
+                <PersetujuanPage />
+              ) : (
+                <Navigate to={defaultHome} replace />
+              )
+            }
           />
           <Route
             path="/direktur/kalender-tim"
-            element={<PlaceholderScreen code="W11" title="Kalender Tim Direktur" />}
+            element={
+              user.role === "direktur" ? (
+                <KalenderTimPage />
+              ) : (
+                <Navigate to={defaultHome} replace />
+              )
+            }
           />
+
+          <Route path="*" element={<Navigate to={defaultHome} replace />} />
         </Routes>
       </DashboardLayout>
     </BrowserRouter>

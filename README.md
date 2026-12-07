@@ -6,7 +6,7 @@ Sistem informasi operasional internal untuk pengelolaan jadwal kerja lapangan da
 1. Akses Live Server (Preview Demo 1)
 --------------------------------------
 
-* **Aplikasi Web (Frontend):** `https://pas-dashboard-pink.vercel.app`
+* **Aplikasi Web (Frontend):** `[https://https://dashboard-ptpas.vercel.app/`
 * **REST API & Dokumentasi Swagger (Backend):** `https://pas-dashboard-backend.vercel.app/api-docs`
 * **Status Server & Database:** `https://pas-dashboard-backend.vercel.app/api/health`
 

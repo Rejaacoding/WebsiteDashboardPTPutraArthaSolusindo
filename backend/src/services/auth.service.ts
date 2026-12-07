@@ -1,4 +1,5 @@
-﻿import jwt from "jsonwebtoken";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
 import { supabase } from "../config/supabase";
 import type { JwtUserPayload } from "../types";
 
@@ -13,18 +14,23 @@ export async function loginUser(email: string, password: string) {
     .single();
 
   if (error || !profile) {
-    console.error("[AUTH DEBUG] Gagal mengambil profil:", normalizedEmail, error?.message);
     return null;
   }
 
-  if (profile.password_hash !== normalizedPassword) {
-    console.error("[AUTH DEBUG] Password tidak cocok untuk:", normalizedEmail);
+  // Support bcrypt hashes in production while preserving plaintext simulation accounts for Demo 1
+  const storedHash: string = profile.password_hash || "";
+  const isBcryptHash = storedHash.startsWith("$2a$") || storedHash.startsWith("$2b$");
+  const isPasswordValid = isBcryptHash
+    ? await bcrypt.compare(normalizedPassword, storedHash)
+    : storedHash === normalizedPassword;
+
+  if (!isPasswordValid) {
     return null;
   }
 
   const secret = process.env.JWT_SECRET;
   if (!secret) {
-    throw new Error("JWT_SECRET wajib diisi pada backend/.env");
+    throw new Error("JWT_SECRET wajib diisi pada environment server");
   }
 
   const payload: JwtUserPayload = {

@@ -1,4 +1,4 @@
-﻿import express from "express";
+import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import swaggerUi from "swagger-ui-express";
@@ -12,8 +12,63 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-app.use(cors());
-app.use(express.json());
+app.disable("x-powered-by");
+
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  next();
+});
+
+// Restrict cross-origin requests to explicit frontend domains
+const configuredOrigins = (process.env.ALLOWED_ORIGINS || "http://localhost:5173")
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/$/, ""))
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true);
+      const cleanOrigin = origin.replace(/\/$/, "");
+      if (configuredOrigins.includes("*") || configuredOrigins.includes(cleanOrigin)) {
+        return callback(null, true);
+      }
+      return callback(new Error(`Origin ${origin} tidak diizinkan oleh kebijakan CORS`));
+    },
+    credentials: true,
+  })
+);
+
+app.use(express.json({ limit: "1mb" }));
+
+// Mitigate brute-force login attempts per client IP within a 15-minute window
+const loginAttempts = new Map<string, { count: number; resetAt: number }>();
+
+app.use("/api/auth/login", (req, res, next) => {
+  if (req.method !== "POST") return next();
+  const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() || req.ip || "unknown";
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000;
+  const record = loginAttempts.get(ip);
+
+  if (!record || now > record.resetAt) {
+    loginAttempts.set(ip, { count: 1, resetAt: now + windowMs });
+    return next();
+  }
+
+  if (record.count >= 15) {
+    res.status(429).json({
+      message: "Terlalu banyak percobaan login. Silakan coba kembali dalam 15 menit.",
+    });
+    return;
+  }
+
+  record.count += 1;
+  next();
+});
 
 app.use((req, res, next) => {
   const start = Date.now();
@@ -24,15 +79,22 @@ app.use((req, res, next) => {
   next();
 });
 
+const swaggerEnabled = process.env.ENABLE_SWAGGER !== "false";
+
 app.get("/", (_req, res) => {
-  res.redirect("/api-docs");
+  if (swaggerEnabled) {
+    res.redirect("/api-docs");
+    return;
+  }
+  res.json({ status: "ok", service: "PTPutraArthaSolusindo API" });
 });
 
-app.get("/api-docs.json", (_req, res) => {
-  res.json(swaggerSpec);
-});
-
-app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+if (swaggerEnabled) {
+  app.get("/api-docs.json", (_req, res) => {
+    res.json(swaggerSpec);
+  });
+  app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+}
 
 app.get("/api/health", async (_req, res) => {
   const { error } = await supabase.from("profiles").select("id").limit(1);
@@ -41,7 +103,6 @@ app.get("/api/health", async (_req, res) => {
     res.status(503).json({
       status: "degraded",
       database: "disconnected",
-      detail: error.message,
       timestamp: new Date().toISOString(),
     });
     return;
@@ -62,7 +123,9 @@ app.use("/api/schedules", scheduleRoutes);
 if (process.env.VERCEL !== "1") {
   app.listen(PORT, () => {
     console.log(`Backend berjalan di http://localhost:${PORT}`);
-    console.log(`Dokumentasi Swagger tersedia di http://localhost:${PORT}/api-docs`);
+    if (swaggerEnabled) {
+      console.log(`Dokumentasi Swagger tersedia di http://localhost:${PORT}/api-docs`);
+    }
   });
 }
 

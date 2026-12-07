@@ -1,5 +1,5 @@
-﻿import { useEffect, useState } from "react";
-import { Calendar, Clock, MapPin, User } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Clock, MapPin, User } from "lucide-react";
 import { apiRequest } from "../../lib/api";
 import { formatDateTimeWIB } from "../../lib/date";
 import type { WorkScheduleItem } from "../../types/api";

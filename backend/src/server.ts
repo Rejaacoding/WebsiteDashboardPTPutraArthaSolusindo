@@ -21,19 +21,24 @@ app.use((_req, res, next) => {
   next();
 });
 
-const configuredOrigins = (
-  process.env.ALLOWED_ORIGINS ||
-  "https://pas-dashboard-pink.vercel.app,http://localhost:5173"
-)
+const defaultOrigins = [
+  "https://dashboard-ptpas.vercel.app",
+  "https://pas-dashboard-pink.vercel.app",
+  "http://localhost:5173",
+];
+
+const envOrigins = (process.env.ALLOWED_ORIGINS || "")
   .split(",")
   .map((origin) => origin.trim().replace(/\/$/, ""))
   .filter(Boolean);
+
+const allowedOrigins = Array.from(new Set([...defaultOrigins, ...envOrigins]));
 
 const corsOptions: cors.CorsOptions = {
   origin: (origin, callback) => {
     if (!origin) return callback(null, true);
     const cleanOrigin = origin.replace(/\/$/, "");
-    if (configuredOrigins.includes("*") || configuredOrigins.includes(cleanOrigin)) {
+    if (allowedOrigins.includes("*") || allowedOrigins.includes(cleanOrigin)) {
       return callback(null, true);
     }
     return callback(null, false);
@@ -41,6 +46,7 @@ const corsOptions: cors.CorsOptions = {
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization"],
   credentials: true,
+  optionsSuccessStatus: 204,
 };
 
 app.use(cors(corsOptions));

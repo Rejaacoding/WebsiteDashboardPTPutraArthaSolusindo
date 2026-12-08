@@ -38,63 +38,85 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4">
-      <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
-        <div className="flex items-center gap-3 mb-4">
-          <img
-            src="/logo-pas.jpg"
-            alt="Logo PT Putra Artha Solusindo"
-            width={44}
-            height={44}
-            className="h-11 w-11 rounded-lg object-contain border border-slate-100 bg-white p-1"
-          />
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-orange-600">
-              PT Putra Artha Solusindo
-            </p>
-            <h1 className="text-lg font-semibold text-slate-900">
-              Dasboard Manajemen
-            </h1>
+    <div className="flex min-h-screen items-center justify-center bg-[#FAF8F6] px-4 py-8">
+      <div className="w-full max-w-md rounded-xl border border-[#E7E0D8] bg-white p-6 shadow-sm sm:p-7">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <img
+              src="/logoindustri.jpg"
+              alt="Logo PT Putra Artha Solusindo"
+              width={48}
+              height={48}
+              className="h-12 w-12 shrink-0 rounded-lg border border-[#E7E0D8] bg-white object-contain p-0.5"
+            />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#C2410C]">
+                PT Putra Artha Solusindo
+              </p>
+              <h1 className="text-lg font-bold leading-snug text-[#1C1917]">
+                Dashboard Manajemen
+              </h1>
+            </div>
           </div>
+
+          <img
+            src="/mascots/login.png"
+            alt="Maskot PT Putra Artha Solusindo"
+            width={80}
+            height={80}
+            className="h-20 w-20 shrink-0 object-contain"
+          />
         </div>
 
-        <p className="text-sm text-slate-500">
-          Masuk menggunakan akun Karyawan atau Direktur.
+        <p className="text-sm text-[#57534E]">
+          Masuk menggunakan akun Karyawan atau Direktur untuk mengakses jadwal,
+          work report, dan klaim biaya.
         </p>
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div>
-            <label htmlFor="login-email" className="block text-sm font-medium text-slate-700">
+            <label
+              htmlFor="login-email"
+              className="block text-sm font-medium text-[#1C1917]"
+            >
               Email
             </label>
             <input
               id="login-email"
               type="email"
               required
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+              className="mt-1.5 w-full rounded-lg border border-[#D6CCC2] bg-white px-3.5 py-2.5 text-sm text-[#1C1917] placeholder:text-[#78716C] transition-colors focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#F97316]/20"
               placeholder="nama@pas.local"
             />
           </div>
 
           <div>
-            <label htmlFor="login-password" className="block text-sm font-medium text-slate-700">
+            <label
+              htmlFor="login-password"
+              className="block text-sm font-medium text-[#1C1917]"
+            >
               Password
             </label>
             <input
               id="login-password"
               type="password"
               required
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+              className="mt-1.5 w-full rounded-lg border border-[#D6CCC2] bg-white px-3.5 py-2.5 text-sm text-[#1C1917] placeholder:text-[#78716C] transition-colors focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#F97316]/20"
               placeholder="Masukkan password"
             />
           </div>
 
           {errorMessage && (
-            <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
+            <div
+              role="alert"
+              className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm font-medium text-red-800"
+            >
               {errorMessage}
             </div>
           )}
@@ -102,14 +124,16 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+            className="min-h-[44px] w-full rounded-lg bg-[#C2410C] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#9A3412] disabled:opacity-50"
           >
             {loading ? "Memproses..." : "Masuk"}
           </button>
         </form>
 
-        <div className="mt-6 border-t border-slate-100 pt-4 text-xs text-slate-500 space-y-1">
-          <p className="font-medium text-slate-600">Akun Simulasi Pengembangan:</p>
+        <div className="mt-5 space-y-1 rounded-lg border border-[#E7E0D8] bg-[#F5F1EC] px-3.5 py-2.5 text-xs text-[#57534E]">
+          <p className="font-semibold text-[#1C1917]">
+            Akun Simulasi Pengembangan
+          </p>
           <p>Karyawan: adit@pas.local / demo123</p>
           <p>Direktur: hanif@pas.local / demo123</p>
         </div>

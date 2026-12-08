@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Download } from "lucide-react";
+import { AlertCircle, ArrowUpRight, Download, RefreshCw } from "lucide-react";
+import { UserAvatar } from "../../components/ui/UserAvatar";
 import { apiRequest } from "../../lib/api";
 import { formatRupiah } from "../../lib/format";
 import type { ExpenseClaimItem } from "../../types/api";
@@ -32,17 +33,30 @@ export function RingkasanDirekturPage() {
   const [exporting, setExporting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    apiRequest<SummaryResponse>("/api/dashboard/summary")
-      .then((res) => setSummary(res))
-      .catch((err) =>
-        setErrorMessage(err instanceof Error ? err.message : "Gagal memuat ringkasan eksekutif.")
-      )
-      .finally(() => setLoading(false));
+  const loadSummary = useCallback(async () => {
+    setLoading(true);
+    setErrorMessage(null);
+    try {
+      const res = await apiRequest<SummaryResponse>("/api/dashboard/summary");
+      setSummary(res);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : "Gagal memuat ringkasan eksekutif."
+      );
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void loadSummary();
+  }, [loadSummary]);
 
   async function handleExportClaimsCsv() {
     setExporting(true);
+    setErrorMessage(null);
     try {
       const res = await apiRequest<{ data: ExpenseClaimItem[] }>("/api/claims");
       const rows = res.data || [];
@@ -71,7 +85,9 @@ export function RingkasanDirekturPage() {
         }),
       ];
 
-      const blob = new Blob([csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const blob = new Blob([csvLines.join("\n")], {
+        type: "text/csv;charset=utf-8;",
+      });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -79,97 +95,251 @@ export function RingkasanDirekturPage() {
       link.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "Gagal mengekspor CSV.");
+      setErrorMessage(
+        err instanceof Error ? err.message : "Gagal mengekspor CSV."
+      );
     } finally {
       setExporting(false);
     }
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 pb-6">
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Ringkasan Eksekutif Operasional</h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <h1 className="text-xl font-bold tracking-tight text-[#1C1917]">
+            Ringkasan Eksekutif Operasional
+          </h1>
+          <p className="mt-0.5 text-xs text-[#57534E]">
             Pantau antrean persetujuan jadwal, Work Report, dan pencairan klaim tim lapangan.
           </p>
         </div>
 
-        <button
-          type="button"
-          disabled={exporting}
-          onClick={() => void handleExportClaimsCsv()}
-          className="cursor-pointer inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
-        >
-          <Download className="h-4 w-4" aria-hidden="true" />
-          {exporting ? "Menyiapkan CSV..." : "Unduh Rekap Klaim (CSV)"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => void loadSummary()}
+            disabled={loading}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#E7E0D8] bg-white px-3 py-1.5 text-xs font-semibold text-[#1C1917] transition hover:bg-[#F5F1EC] disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            Muat ulang
+          </button>
+
+          <button
+            type="button"
+            disabled={exporting}
+            onClick={() => void handleExportClaimsCsv()}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#C2410C] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#9A3412] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            {exporting ? "Menyiapkan CSV..." : "Unduh Rekap Klaim (CSV)"}
+          </button>
+
+          <img
+            src="/mascots/rekap.png"
+            alt="Maskot PT Putra Artha Solusindo"
+            width={64}
+            height={64}
+            className="hidden h-16 w-16 shrink-0 object-contain sm:block"
+          />
+        </div>
       </div>
 
+      {/* Error Banner */}
       {errorMessage && (
-        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {errorMessage}
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C]"
+        >
+          <span className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {errorMessage}
+          </span>
+          <button
+            type="button"
+            onClick={() => void loadSummary()}
+            className="cursor-pointer rounded-md border border-[#FECACA] bg-white px-2.5 py-1 text-xs font-semibold text-[#B91C1C]"
+          >
+            Coba lagi
+          </button>
         </div>
       )}
 
-      {loading || !summary ? (
-        <p className="text-sm text-slate-500">Memuat ringkasan operasional...</p>
+      {loading ? (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[1, 2, 3, 4].map((idx) => (
+              <div
+                key={idx}
+                className="h-24 animate-pulse rounded-xl border border-[#E7E0D8] bg-white"
+              />
+            ))}
+          </div>
+          <div className="h-56 animate-pulse rounded-xl border border-[#E7E0D8] bg-white" />
+        </div>
+      ) : !summary ? (
+        <div className="rounded-xl border border-[#E7E0D8] bg-white p-10 text-center">
+          <p className="text-sm font-semibold text-[#1C1917]">
+            Data ringkasan belum tersedia.
+          </p>
+          <p className="mt-1 text-xs text-[#78716C]">
+            Coba muat ulang untuk mengambil data operasional terbaru.
+          </p>
+        </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Link to="/direktur/persetujuan" className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm hover:border-slate-400">
-              <p className="text-xs font-medium uppercase text-slate-500">Jadwal Menunggu (W8)</p>
-              <p className="mt-1 text-2xl font-bold text-slate-900">{summary.queues.pending_schedules}</p>
+          {/* 4 Queue KPI Cards */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Link
+              to="/direktur/persetujuan"
+              className="group rounded-xl border border-[#E7E0D8] bg-white p-4 transition hover:border-[#EA580C]"
+            >
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-semibold tracking-wider text-[#78716C] uppercase">
+                  Jadwal Menunggu
+                </p>
+                <ArrowUpRight
+                  className="h-4 w-4 text-[#78716C] transition group-hover:text-[#C2410C]"
+                  aria-hidden="true"
+                />
+              </div>
+              <p className="mt-1.5 text-2xl font-bold text-[#1C1917]">
+                {summary.queues.pending_schedules}
+              </p>
             </Link>
-            <Link to="/direktur/laporan-tim" className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm hover:border-slate-400">
-              <p className="text-xs font-medium uppercase text-slate-500">Work Report Masuk</p>
-              <p className="mt-1 text-2xl font-bold text-slate-900">{summary.queues.unreviewed_reports}</p>
+
+            <Link
+              to="/direktur/laporan-tim"
+              className="group rounded-xl border border-[#E7E0D8] bg-white p-4 transition hover:border-[#EA580C]"
+            >
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-semibold tracking-wider text-[#78716C] uppercase">
+                  Work Report Masuk
+                </p>
+                <ArrowUpRight
+                  className="h-4 w-4 text-[#78716C] transition group-hover:text-[#C2410C]"
+                  aria-hidden="true"
+                />
+              </div>
+              <p className="mt-1.5 text-2xl font-bold text-[#1C1917]">
+                {summary.queues.unreviewed_reports}
+              </p>
             </Link>
-            <Link to="/direktur/klaim" className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm hover:border-slate-400">
-              <p className="text-xs font-medium uppercase text-slate-500">Klaim Tinjauan (W9)</p>
-              <p className="mt-1 text-2xl font-bold text-orange-600">{summary.queues.pending_claims}</p>
+
+            <Link
+              to="/direktur/klaim"
+              className="group rounded-xl border border-[#E7E0D8] bg-white p-4 transition hover:border-[#EA580C]"
+            >
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-semibold tracking-wider text-[#78716C] uppercase">
+                  Klaim Tinjauan
+                </p>
+                <ArrowUpRight
+                  className="h-4 w-4 text-[#78716C] transition group-hover:text-[#C2410C]"
+                  aria-hidden="true"
+                />
+              </div>
+              <p className="mt-1.5 text-2xl font-bold text-[#C2410C]">
+                {summary.queues.pending_claims}
+              </p>
             </Link>
-            <Link to="/direktur/klaim" className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm hover:border-slate-400">
-              <p className="text-xs font-medium uppercase text-slate-500">Klaim Siap Transfer (W10)</p>
-              <p className="mt-1 text-2xl font-bold text-blue-700">{summary.queues.approved_unpaid_claims}</p>
+
+            <Link
+              to="/direktur/klaim"
+              className="group rounded-xl border border-[#E7E0D8] bg-white p-4 transition hover:border-[#EA580C]"
+            >
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-semibold tracking-wider text-[#78716C] uppercase">
+                  Klaim Siap Transfer
+                </p>
+                <ArrowUpRight
+                  className="h-4 w-4 text-[#78716C] transition group-hover:text-[#C2410C]"
+                  aria-hidden="true"
+                />
+              </div>
+              <p className="mt-1.5 text-2xl font-bold text-[#1D4ED8]">
+                {summary.queues.approved_unpaid_claims}
+              </p>
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-              <p className="text-xs font-medium uppercase text-slate-500">Klaim Menunggu Verifikasi</p>
-              <p className="mt-1 text-xl font-bold text-slate-900">{formatRupiah(summary.totals.pendingAmount)}</p>
+          {/* 3 Financial Totals */}
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <div className="rounded-xl border border-[#E7E0D8] bg-white p-4">
+              <p className="text-[11px] font-semibold tracking-wider text-[#78716C] uppercase">
+                Klaim Menunggu Verifikasi
+              </p>
+              <p className="mt-1.5 text-xl font-bold text-[#1C1917]">
+                {formatRupiah(summary.totals.pendingAmount)}
+              </p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-              <p className="text-xs font-medium uppercase text-slate-500">Disetujui (Siap Transfer)</p>
-              <p className="mt-1 text-xl font-bold text-blue-700">{formatRupiah(summary.totals.approvedUnpaidAmount)}</p>
+
+            <div className="rounded-xl border border-[#E7E0D8] bg-white p-4">
+              <p className="text-[11px] font-semibold tracking-wider text-[#78716C] uppercase">
+                Disetujui (Siap Transfer)
+              </p>
+              <p className="mt-1.5 text-xl font-bold text-[#1D4ED8]">
+                {formatRupiah(summary.totals.approvedUnpaidAmount)}
+              </p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-              <p className="text-xs font-medium uppercase text-slate-500">Total Sudah Ditransfer (Claimed)</p>
-              <p className="mt-1 text-xl font-bold text-emerald-700">{formatRupiah(summary.totals.paidAmount)}</p>
+
+            <div className="rounded-xl border border-[#E7E0D8] bg-white p-4">
+              <p className="text-[11px] font-semibold tracking-wider text-[#78716C] uppercase">
+                Total Sudah Ditransfer (Claimed)
+              </p>
+              <p className="mt-1.5 text-xl font-bold text-[#047857]">
+                {formatRupiah(summary.totals.paidAmount)}
+              </p>
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-base font-semibold text-slate-900">Rekapitulasi Pekerjaan per Teknisi</h2>
+          {/* Technician Recap Table */}
+          <div className="rounded-xl border border-[#E7E0D8] bg-white">
+            <div className="border-b border-[#E7E0D8] px-4 py-3">
+              <h2 className="text-sm font-bold text-[#1C1917]">
+                Rekapitulasi Pekerjaan per Teknisi
+              </h2>
+              <p className="mt-0.5 text-xs text-[#78716C]">
+                Ringkasan jumlah jadwal aktif dan pekerjaan selesai setiap anggota tim.
+              </p>
+            </div>
+
             {summary.technicians.length === 0 ? (
-              <p className="mt-3 text-sm text-slate-500">Belum ada data jadwal teknisi.</p>
+              <div className="px-4 py-8 text-center text-sm text-[#78716C]">
+                Belum ada data jadwal teknisi.
+              </div>
             ) : (
-              <div className="mt-4 overflow-x-auto">
-                <table className="w-full text-left text-sm">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                      <th className="py-2 pr-4">Nama Teknisi</th>
-                      <th className="py-2 px-4">Jadwal Aktif / Pending</th>
-                      <th className="py-2 pl-4">Pekerjaan Selesai</th>
+                    <tr className="border-b border-[#E7E0D8] bg-[#F5F1EC] text-[11px] font-semibold tracking-wider text-[#57534E] uppercase">
+                      <th className="py-2.5 pl-4 pr-3">Nama Teknisi</th>
+                      <th className="px-3 py-2.5">Jadwal Aktif / Pending</th>
+                      <th className="py-2.5 pl-3 pr-4">Pekerjaan Selesai</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-[#E7E0D8]">
                     {summary.technicians.map((tech) => (
-                      <tr key={tech.name}>
-                        <td className="py-2.5 pr-4 font-medium text-slate-900">{tech.name}</td>
-                        <td className="py-2.5 px-4 text-slate-600">{tech.active}</td>
-                        <td className="py-2.5 pl-4 font-semibold text-emerald-700">{tech.completed}</td>
+                      <tr key={tech.name} className="hover:bg-[#FAF8F6]">
+                        <td className="py-2.5 pl-4 pr-3">
+                          <div className="flex items-center gap-2">
+                            <UserAvatar name={tech.name} size="sm" />
+                            <span className="font-semibold text-[#1C1917]">
+                              {tech.name}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5 text-[#57534E]">
+                          {tech.active}
+                        </td>
+                        <td className="py-2.5 pl-3 pr-4 font-bold text-[#047857]">
+                          {tech.completed}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

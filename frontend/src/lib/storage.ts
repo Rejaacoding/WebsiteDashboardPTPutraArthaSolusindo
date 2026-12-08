@@ -38,15 +38,30 @@ export async function uploadPrivateAttachment(
   return res.data;
 }
 
+export async function getPrivateAttachmentUrl(
+  bucket: PrivateBucket,
+  path: string
+): Promise<string | null> {
+  try {
+    const params = new URLSearchParams({ bucket, path });
+    const res = await apiRequest<{ data: { signed_url: string } }>(
+      `/api/storage/signed-url?${params.toString()}`
+    );
+    return res.data?.signed_url || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function openPrivateAttachment(
   bucket: PrivateBucket,
   path: string
-): Promise<void> {
-  const params = new URLSearchParams({ bucket, path });
-  const res = await apiRequest<{ data: { signed_url: string } }>(
-    `/api/storage/signed-url?${params.toString()}`
-  );
-  if (res.data?.signed_url) {
-    window.open(res.data.signed_url, "_blank", "noopener,noreferrer");
+): Promise<boolean> {
+  const signedUrl = await getPrivateAttachmentUrl(bucket, path);
+  if (!signedUrl) {
+    window.alert("Berkas bukti tidak ditemukan atau tautan sudah kedaluwarsa.");
+    return false;
   }
+  window.open(signedUrl, "_blank", "noopener,noreferrer");
+  return true;
 }

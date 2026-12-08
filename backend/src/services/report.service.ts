@@ -1,37 +1,32 @@
 import { supabase } from "../config/supabase";
-import type { CreateReportInput, UserRole } from "../types";
+import type { CreateReportInput, ReportResultStatus, UserRole } from "../types";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ALLOWED_RESULTS: ReportResultStatus[] = [
+  "tuntas",
+  "sebagian",
+  "perlu_kunjungan_ulang",
+];
 
 export function validateReportPayload(input: Partial<CreateReportInput>): string | null {
   if (!input.schedule_id || !UUID_REGEX.test(input.schedule_id)) {
     return "Jadwal kerja yang dilaporkan wajib dipilih.";
   }
+
   if (!input.summary?.trim() || input.summary.trim().length < 10) {
     return "Ringkasan hasil pekerjaan wajib diisi minimal 10 karakter.";
   }
-  if (!input.actual_start || !input.actual_end) {
-    return "Waktu mulai dan selesai aktual wajib diisi.";
+
+  if (input.result_status && !ALLOWED_RESULTS.includes(input.result_status)) {
+    return "Status hasil pekerjaan tidak valid.";
   }
 
-  const start = new Date(input.actual_start).getTime();
-  const end = new Date(input.actual_end).getTime();
-  if (Number.isNaN(start) || Number.isNaN(end)) {
-    return "Format waktu aktual tidak valid.";
-  }
-  if (end <= start) {
-    return "Waktu selesai aktual harus lebih akhir dari waktu mulai aktual.";
-  }
+  const photoList = Array.isArray(input.photo_paths)
+    ? input.photo_paths.filter((p) => typeof p === "string" && p.trim().length > 0)
+    : [];
 
-  if (input.evidence_url?.trim()) {
-    try {
-      const parsed = new URL(input.evidence_url.trim());
-      if (!["http:", "https:"].includes(parsed.protocol)) {
-        return "Tautan dokumentasi harus menggunakan protokol http atau https.";
-      }
-    } catch {
-      return "Format tautan dokumentasi tidak valid.";
-    }
+  if (input.submit_now !== false && photoList.length < 1) {
+    return "Minimal 1 foto dokumentasi wajib diunggah sebelum mengirim Work Report.";
   }
 
   return null;
@@ -43,11 +38,22 @@ export async function listReports(userId: string, role: UserRole) {
     .select(
       `
       *,
-      schedule:work_schedules(id, title, client_location, category, planned_start, planned_end, status),
+      schedule:work_schedules(
+        id,
+        title,
+        client_location,
+        category,
+        planned_start,
+        planned_end,
+        actual_start,
+        actual_end,
+        actual_change_reason,
+        status
+      ),
       submitter:profiles!work_reports_submitted_by_fkey(id, full_name, jabatan)
     `
     )
-    .order("created_at", { ascending: false });
+    .order("updated_at", { ascending: false });
 
   if (role === "karyawan") {
     query = query.eq("submitted_by", userId);
@@ -58,10 +64,11 @@ export async function listReports(userId: string, role: UserRole) {
   return data || [];
 }
 
-export async function createWorkReport(userId: string, input: CreateReportInput) {
+// TODO: Konfirmasi aturan kantor terkait jumlah maksimal Work Report pada jadwal tim
+export async function saveOrSubmitWorkReport(userId: string, input: CreateReportInput) {
   const { data: schedule, error: scheduleError } = await supabase
     .from("work_schedules")
-    .select("id, created_by, planned_start, planned_end, status")
+    .select("id, created_by, status, actual_start, actual_end, actual_change_reason")
     .eq("id", input.schedule_id)
     .maybeSingle();
 
@@ -85,72 +92,69 @@ export async function createWorkReport(userId: string, input: CreateReportInput)
     return { error: "Anda tidak terdaftar pada jadwal kerja ini.", code: 403 };
   }
 
-  if (schedule.status !== "approved") {
+  if (schedule.status !== "completed" || !schedule.actual_start || !schedule.actual_end) {
     return {
-      error: "Laporan kerja hanya dapat dikirim untuk jadwal yang sudah disetujui (approved).",
+      error: "Tandai pekerjaan selesai dan isi jam aktual (W4) terlebih dahulu sebelum mengisi Work Report.",
       code: 400,
     };
   }
 
-  const plannedStartMs = new Date(schedule.planned_start).getTime();
-  const plannedEndMs = new Date(schedule.planned_end).getTime();
-  const actualStartMs = new Date(input.actual_start).getTime();
-  const actualEndMs = new Date(input.actual_end).getTime();
+  const nextStatus = input.submit_now === false ? "draft" : "submitted";
+  const photoPaths = Array.isArray(input.photo_paths)
+    ? input.photo_paths.filter((p) => typeof p === "string" && p.trim().length > 0)
+    : [];
 
-  const timeChanged =
-    Math.abs(plannedStartMs - actualStartMs) > 60_000 ||
-    Math.abs(plannedEndMs - actualEndMs) > 60_000;
-
-  if (timeChanged && !input.actual_change_reason?.trim()) {
-    return {
-      error: "Alasan perubahan jam wajib diisi karena waktu aktual berbeda dari rencana jadwal.",
-      code: 400,
-    };
-  }
-
-  const { data: existingReport } = await supabase
+  const { data: existing } = await supabase
     .from("work_reports")
-    .select("id")
+    .select("id, status")
     .eq("schedule_id", input.schedule_id)
     .maybeSingle();
 
-  if (existingReport) {
-    return { error: "Laporan kerja untuk jadwal ini sudah pernah dikirim.", code: 409 };
+  if (existing && existing.status !== "draft") {
+    return { error: "Work Report untuk jadwal ini sudah terkirim dan tidak dapat diubah.", code: 409 };
   }
 
-  const { data: createdReport, error: insertError } = await supabase
+  const payload = {
+    schedule_id: input.schedule_id,
+    submitted_by: userId,
+    summary: input.summary.trim(),
+    result_status: input.result_status || "tuntas",
+    technical_notes: input.technical_notes?.trim() || null,
+    issues_found: input.issues_found?.trim() || null,
+    photo_paths: photoPaths,
+    document_path: input.document_path?.trim() || null,
+    actual_start: schedule.actual_start,
+    actual_end: schedule.actual_end,
+    actual_change_reason: schedule.actual_change_reason || null,
+    status: nextStatus,
+    updated_at: new Date().toISOString(),
+  };
+
+  if (existing) {
+    const { data: updated, error: updateError } = await supabase
+      .from("work_reports")
+      .update(payload)
+      .eq("id", existing.id)
+      .select()
+      .single();
+
+    if (updateError || !updated) {
+      throw new Error(updateError?.message || "Gagal memperbarui draft Work Report.");
+    }
+    return { data: updated };
+  }
+
+  const { data: created, error: insertError } = await supabase
     .from("work_reports")
-    .insert({
-      schedule_id: input.schedule_id,
-      submitted_by: userId,
-      summary: input.summary.trim(),
-      technical_notes: input.technical_notes?.trim() || null,
-      issues_found: input.issues_found?.trim() || null,
-      evidence_url: input.evidence_url?.trim() || null,
-      actual_start: input.actual_start,
-      actual_end: input.actual_end,
-      actual_change_reason: input.actual_change_reason?.trim() || null,
-      status: "submitted",
-    })
+    .insert(payload)
     .select()
     .single();
 
-  if (insertError || !createdReport) {
-    throw new Error(insertError?.message || "Gagal menyimpan laporan kerja.");
+  if (insertError || !created) {
+    throw new Error(insertError?.message || "Gagal menyimpan Work Report.");
   }
 
-  await supabase
-    .from("work_schedules")
-    .update({
-      status: "completed",
-      actual_start: input.actual_start,
-      actual_end: input.actual_end,
-      actual_change_reason: input.actual_change_reason?.trim() || null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", input.schedule_id);
-
-  return { data: createdReport };
+  return { data: created };
 }
 
 export async function markReportReviewed(reportId: string, directorNote?: string) {
@@ -163,6 +167,9 @@ export async function markReportReviewed(reportId: string, directorNote?: string
   if (fetchError) throw new Error(fetchError.message);
   if (!existing) {
     return { error: "Laporan kerja tidak ditemukan.", code: 404 };
+  }
+  if (existing.status === "draft") {
+    return { error: "Laporan yang masih berstatus draft belum dapat ditinjau.", code: 400 };
   }
 
   const { data: updated, error } = await supabase

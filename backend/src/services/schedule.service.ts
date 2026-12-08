@@ -1,5 +1,6 @@
-﻿import { supabase } from "../config/supabase";
+import { supabase } from "../config/supabase";
 import type {
+  CompleteScheduleInput,
   CreateScheduleInput,
   ScheduleStatus,
   UserRole,
@@ -343,3 +344,105 @@ export async function listEmployees() {
   return data || [];
 }
 
+
+export function validateCompleteSchedulePayload(
+  input: Partial<CompleteScheduleInput>
+): string | null {
+  if (!input.actual_start || !input.actual_end) {
+    return "Tanggal dan jam mulai/selesai aktual wajib diisi.";
+  }
+
+  const start = new Date(input.actual_start).getTime();
+  const end = new Date(input.actual_end).getTime();
+  if (Number.isNaN(start) || Number.isNaN(end)) {
+    return "Format tanggal dan jam aktual tidak valid.";
+  }
+  if (end <= start) {
+    return "Waktu selesai aktual harus lebih akhir dari waktu mulai aktual.";
+  }
+
+  return null;
+}
+
+// TODO: Konfirmasi aturan kantor terkait batas selisih jam aktual W4 sebelum approval ulang
+export async function completeSchedule(
+  scheduleId: string,
+  userId: string,
+  input: CompleteScheduleInput
+) {
+  const { data: schedule, error: fetchError } = await supabase
+    .from("work_schedules")
+    .select("id, created_by, planned_start, planned_end, status")
+    .eq("id", scheduleId)
+    .maybeSingle();
+
+  if (fetchError) throw new Error(fetchError.message);
+  if (!schedule) {
+    return { error: "Jadwal kerja tidak ditemukan.", code: 404 };
+  }
+
+  let isMember = schedule.created_by === userId;
+  if (!isMember) {
+    const { data: part } = await supabase
+      .from("schedule_participants")
+      .select("profile_id")
+      .eq("schedule_id", scheduleId)
+      .eq("profile_id", userId)
+      .maybeSingle();
+    isMember = Boolean(part);
+  }
+
+  if (!isMember) {
+    return { error: "Anda tidak terdaftar pada jadwal kerja ini.", code: 403 };
+  }
+
+  if (schedule.status !== "approved") {
+    return {
+      error: "Hanya jadwal berstatus approved yang dapat ditandai selesai.",
+      code: 400,
+    };
+  }
+
+  const plannedStartMs = new Date(schedule.planned_start).getTime();
+  const plannedEndMs = new Date(schedule.planned_end).getTime();
+  const actualStartMs = new Date(input.actual_start).getTime();
+  const actualEndMs = new Date(input.actual_end).getTime();
+
+  const timeChanged =
+    Math.abs(plannedStartMs - actualStartMs) > 60_000 ||
+    Math.abs(plannedEndMs - actualEndMs) > 60_000;
+
+  if (timeChanged && !input.actual_change_reason?.trim()) {
+    return {
+      error: "Alasan perubahan jam wajib diisi karena jam aktual berbeda dari rencana.",
+      code: 400,
+    };
+  }
+
+  const plannedMinutes = Math.round((plannedEndMs - plannedStartMs) / 60_000);
+  const actualMinutes = Math.round((actualEndMs - actualStartMs) / 60_000);
+
+  const { data: updated, error: updateError } = await supabase
+    .from("work_schedules")
+    .update({
+      status: "completed",
+      actual_start: input.actual_start,
+      actual_end: input.actual_end,
+      actual_change_reason: input.actual_change_reason?.trim() || null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", scheduleId)
+    .select()
+    .single();
+
+  if (updateError || !updated) {
+    throw new Error(updateError?.message || "Gagal menyelesaikan jadwal kerja.");
+  }
+
+  return {
+    data: {
+      ...updated,
+      duration_diff_minutes: actualMinutes - plannedMinutes,
+    },
+  };
+}

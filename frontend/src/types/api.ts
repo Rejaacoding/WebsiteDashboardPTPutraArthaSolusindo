@@ -7,9 +7,9 @@ export type ScheduleStatus =
   | "rejected"
   | "completed";
 
-export type ReportStatus = "submitted" | "reviewed";
-export type ClaimStatus = "pending" | "approved" | "rejected" | "paid";
-export type LeaveStatus = "pending" | "approved" | "rejected";
+export type ReportStatus = "draft" | "submitted" | "reviewed";
+export type ReportResultStatus = "tuntas" | "sebagian" | "perlu_kunjungan_ulang";
+export type ClaimStatus = "pending" | "approved" | "rejected" | "claimed";
 
 export interface UserProfile {
   id: string;
@@ -17,6 +17,9 @@ export interface UserProfile {
   full_name: string;
   role: UserRole;
   jabatan: string | null;
+  bank_name?: string | null;
+  bank_account_number?: string | null;
+  bank_account_holder?: string | null;
 }
 
 export interface WorkScheduleItem {
@@ -46,9 +49,11 @@ export interface WorkReportItem {
   schedule_id: string;
   submitted_by: string;
   summary: string;
+  result_status?: ReportResultStatus;
   technical_notes: string | null;
   issues_found: string | null;
-  evidence_url: string | null;
+  photo_paths?: string[];
+  document_path?: string | null;
   actual_start: string;
   actual_end: string;
   actual_change_reason: string | null;
@@ -62,6 +67,8 @@ export interface WorkReportItem {
     category: string;
     planned_start: string;
     planned_end: string;
+    actual_start?: string | null;
+    actual_end?: string | null;
     status: ScheduleStatus;
   };
   submitter?: {
@@ -71,20 +78,39 @@ export interface WorkReportItem {
   };
 }
 
+export interface ClaimItemRow {
+  id: string;
+  claim_id: string;
+  category: string;
+  expense_date: string;
+  amount: number;
+  description: string;
+  receipt_path: string | null;
+  is_approved: boolean;
+}
+
+export interface BankSnapshot {
+  bank_name: string | null;
+  bank_account_number: string | null;
+  bank_account_holder: string | null;
+}
+
 export interface ExpenseClaimItem {
   id: string;
+  claim_number: string;
   submitted_by: string;
   schedule_id: string | null;
-  expense_date: string;
-  category: string;
-  description: string;
-  amount: number;
-  receipt_url: string | null;
   status: ClaimStatus;
+  total_submitted: number;
+  total_approved: number;
+  bank_snapshot: BankSnapshot | null;
+  director_note: string | null;
   rejection_note: string | null;
+  transfer_at: string | null;
+  transfer_proof_path: string | null;
   reviewed_at: string | null;
-  paid_at: string | null;
   created_at: string;
+  items: ClaimItemRow[];
   schedule?: {
     id: string;
     title: string;
@@ -100,6 +126,7 @@ export interface ExpenseClaimItem {
     bank_account_holder: string | null;
   };
 }
+export type LeaveStatus = "pending" | "approved" | "rejected";
 
 export interface LeaveRequestItem {
   id: string;

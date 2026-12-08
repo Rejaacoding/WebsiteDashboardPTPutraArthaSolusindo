@@ -4,42 +4,27 @@ import { authenticateToken, authorizeRole } from "../middlewares/auth.middleware
 
 const router = Router();
 
-/**
- * @openapi
- * /api/dashboard/summary:
- *   get:
- *     summary: Ringkasan statistik operasional, antrean persetujuan, dan rekap klaim untuk Direktur
- *     tags: [Dashboard]
- *     security:
- *       - bearerAuth: []
- *     responses:
- *       200:
- *         description: Data ringkasan eksekutif
- */
 router.get(
   "/summary",
   authenticateToken,
   authorizeRole("direktur"),
   async (_req, res) => {
     try {
-      const [schedulesRes, reportsRes, claimsRes, leavesRes] = await Promise.all([
+      const [schedulesRes, reportsRes, claimsRes] = await Promise.all([
         supabase
           .from("work_schedules")
           .select("id, status, created_by, creator:profiles!work_schedules_created_by_fkey(full_name)"),
         supabase.from("work_reports").select("id, status"),
-        supabase.from("expense_claims").select("id, status, amount, category"),
-        supabase.from("leave_requests").select("id, status"),
+        supabase.from("claims").select("id, status, total_submitted, total_approved"),
       ]);
 
       if (schedulesRes.error) throw new Error(schedulesRes.error.message);
       if (reportsRes.error) throw new Error(reportsRes.error.message);
       if (claimsRes.error) throw new Error(claimsRes.error.message);
-      if (leavesRes.error) throw new Error(leavesRes.error.message);
 
       const schedules = schedulesRes.data || [];
       const reports = reportsRes.data || [];
       const claims = claimsRes.data || [];
-      const leaves = leavesRes.data || [];
 
       const technicianStats = new Map<string, { name: string; completed: number; active: number }>();
       for (const item of schedules) {
@@ -53,10 +38,9 @@ router.get(
 
       const claimTotals = claims.reduce(
         (acc, c) => {
-          const val = Number(c.amount) || 0;
-          if (c.status === "pending") acc.pendingAmount += val;
-          if (c.status === "approved") acc.approvedUnpaidAmount += val;
-          if (c.status === "paid") acc.paidAmount += val;
+          if (c.status === "pending") acc.pendingAmount += Number(c.total_submitted) || 0;
+          if (c.status === "approved") acc.approvedUnpaidAmount += Number(c.total_approved) || 0;
+          if (c.status === "claimed") acc.paidAmount += Number(c.total_approved) || 0;
           return acc;
         },
         { pendingAmount: 0, approvedUnpaidAmount: 0, paidAmount: 0 }
@@ -67,7 +51,7 @@ router.get(
           pending_schedules: schedules.filter((s) => s.status === "pending").length,
           unreviewed_reports: reports.filter((r) => r.status === "submitted").length,
           pending_claims: claims.filter((c) => c.status === "pending").length,
-          pending_leaves: leaves.filter((l) => l.status === "pending").length,
+          approved_unpaid_claims: claims.filter((c) => c.status === "approved").length,
         },
         totals: {
           completed_schedules: schedules.filter((s) => s.status === "completed").length,

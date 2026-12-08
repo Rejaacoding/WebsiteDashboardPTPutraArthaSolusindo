@@ -1,4 +1,4 @@
-﻿import { Router } from "express";
+import { Router } from "express";
 import {
   authenticateToken,
   authorizeRole,
@@ -6,6 +6,8 @@ import {
 } from "../middlewares/auth.middleware";
 import {
   checkScheduleConflict,
+  completeSchedule,
+  validateCompleteSchedulePayload,
   createSchedule,
   listEmployees,
   listSchedules,
@@ -377,5 +379,51 @@ router.patch(
   }
 );
 
-export default router;
 
+/**
+ * @openapi
+ * /api/schedules/{id}/complete:
+ *   patch:
+ *     summary: Karyawan menandai jadwal selesai dan mengisi jam aktual (W4)
+ *     tags: [Schedules]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Jadwal selesai dan akses Work Report (W5) terbuka
+ */
+router.patch(
+  "/:id/complete",
+  authenticateToken,
+  authorizeRole("karyawan"),
+  async (req: AuthRequest, res) => {
+    const validationError = validateCompleteSchedulePayload(req.body);
+    if (validationError) {
+      res.status(400).json({ message: validationError });
+      return;
+    }
+
+    try {
+      const result = await completeSchedule(String(req.params.id), req.user!.id, req.body);
+      if (result.error) {
+        res.status(result.code || 400).json({ message: result.error });
+        return;
+      }
+
+      res.json({
+        message: "Jadwal ditandai selesai. Silakan lanjutkan pengisian Work Report (W5).",
+        data: result.data,
+      });
+    } catch (err) {
+      res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+    }
+  }
+);
+
+export default router;

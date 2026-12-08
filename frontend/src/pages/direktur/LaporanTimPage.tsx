@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "../../lib/api";
+import { openPrivateAttachment } from "../../lib/storage";
 import type { WorkReportItem } from "../../types/api";
 
 export function LaporanTimPage() {
@@ -14,7 +15,7 @@ export function LaporanTimPage() {
     setErrorMessage(null);
     try {
       const res = await apiRequest<{ data: WorkReportItem[] }>("/api/reports");
-      setReports(res.data || []);
+      setReports((res.data || []).filter((r) => r.status !== "draft"));
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : "Gagal memuat laporan tim.");
     } finally {
@@ -45,26 +46,23 @@ export function LaporanTimPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">Tinjauan Laporan Kerja Tim (W9)</h1>
+        <h1 className="text-xl font-bold text-slate-900">Work Report Tim Lapangan</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Periksa hasil realisasi pekerjaan lapangan karyawan dan berikan catatan evaluasi.
+          Periksa hasil realisasi pekerjaan lapangan, foto dokumentasi privat, dan catatan kendala teknisi.
         </p>
       </div>
 
       {errorMessage && (
-        <div
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-        >
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {errorMessage}
         </div>
       )}
 
       {loading ? (
-        <p className="text-sm text-slate-500">Memuat daftar laporan masuk...</p>
+        <p className="text-sm text-slate-500">Memuat daftar Work Report...</p>
       ) : reports.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
-          Belum ada laporan kerja lapangan yang dikirim oleh karyawan.
+          Belum ada Work Report yang dikirim oleh karyawan.
         </div>
       ) : (
         <div className="space-y-4">
@@ -79,7 +77,8 @@ export function LaporanTimPage() {
                     {report.schedule?.title || "Laporan Pekerjaan"}
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Pelapor: <strong>{report.submitter?.full_name || "Karyawan"}</strong> | Lokasi:{" "}
+                    Pelapor: <strong>{report.submitter?.full_name || "Karyawan"}</strong> | Hasil:{" "}
+                    <strong>{report.result_status || "tuntas"}</strong> | Lokasi:{" "}
                     {report.schedule?.client_location || "-"}
                   </p>
                 </div>
@@ -90,7 +89,7 @@ export function LaporanTimPage() {
                       : "bg-amber-100 text-amber-800"
                   }`}
                 >
-                  {report.status === "reviewed" ? "Reviewed" : "Submitted"}
+                  {report.status === "reviewed" ? "Sudah Ditinjau" : "Terkirim"}
                 </span>
               </div>
 
@@ -114,21 +113,34 @@ export function LaporanTimPage() {
                 </p>
               )}
 
-              {report.evidence_url && (
-                <div>
-                  <a
-                    href={report.evidence_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-xs font-medium text-orange-700 underline hover:text-orange-800"
+              <div className="flex flex-wrap gap-2">
+                {Array.isArray(report.photo_paths) &&
+                  report.photo_paths.map((path, idx) => (
+                    <button
+                      key={path}
+                      type="button"
+                      onClick={() => void openPrivateAttachment("receipts-and-reports", path)}
+                      className="cursor-pointer rounded border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-orange-700 hover:bg-slate-100"
+                    >
+                      Lihat Foto Dokumentasi #{idx + 1}
+                    </button>
+                  ))}
+
+                {report.document_path && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void openPrivateAttachment("receipts-and-reports", report.document_path!)
+                    }
+                    className="cursor-pointer rounded border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100"
                   >
-                    Buka Tautan Dokumentasi Lapangan
-                  </a>
-                </div>
-              )}
+                    Buka Berita Acara
+                  </button>
+                )}
+              </div>
 
               {report.status === "submitted" ? (
-                <div className="pt-2 border-t border-slate-100 flex flex-col gap-2 sm:flex-row">
+                <div className="flex flex-col gap-2 border-t border-slate-100 pt-2 sm:flex-row">
                   <input
                     type="text"
                     aria-label={`Catatan Direktur untuk ${report.schedule?.title || "laporan"}`}

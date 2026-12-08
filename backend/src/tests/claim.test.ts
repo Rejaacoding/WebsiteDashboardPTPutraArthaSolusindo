@@ -1,46 +1,50 @@
 import { describe, expect, it } from "vitest";
-import { validateClaimPayload } from "../services/claim.service";
+import {
+  calculateItemsTotal,
+  validateClaimPayload,
+  validateTransferPayload,
+} from "../services/claim.service";
 
-describe("Expense Claim Payload Validation", () => {
-  it("menolak nominal nol atau negatif", () => {
-    const err = validateClaimPayload({
-      expense_date: "2026-12-10",
-      category: "Transportasi",
-      description: "Bensin operasional kunjungan klien",
-      amount: 0,
-    });
-    expect(err).toContain("lebih besar dari Rp 0");
+describe("Multi-Item Expense Claims (AC-3 & AC-4)", () => {
+  it("menolak pengajuan klaim tanpa item biaya", () => {
+    const err = validateClaimPayload({ items: [] });
+    expect(err).toContain("Minimal 1 item");
   });
 
-  it("menolak kategori di luar daftar yang diizinkan", () => {
-    const err = validateClaimPayload({
-      expense_date: "2026-12-10",
-      category: "Hiburan",
-      description: "Pengeluaran tidak sesuai kategori",
-      amount: 50000,
-    });
-    expect(err).toContain("Kategori pengeluaran");
+  it("menghitung ulang total_disetujui hanya dari item yang dicentang (AC-3)", () => {
+    const total = calculateItemsTotal([
+      { amount: 150000, is_approved: true },
+      { amount: 200000, is_approved: true },
+      { amount: 85000, is_approved: false },
+      { amount: 50000, is_approved: true },
+    ]);
+    expect(total).toBe(400000);
   });
 
-  it("menolak tautan bukti struk dengan protokol tidak aman", () => {
-    const err = validateClaimPayload({
-      expense_date: "2026-12-10",
-      category: "Material Darurat",
-      description: "Pembelian konektor RJ45 Cat6",
-      amount: 85000,
-      receipt_url: "javascript:alert(1)",
+  it("menolak konfirmasi transfer W10 tanpa bukti transfer (AC-4)", () => {
+    const err = validateTransferPayload({
+      transfer_at: "2026-12-08T14:00:00+07:00",
+      transfer_proof_path: "",
     });
-    expect(err).toContain("http atau https");
+    expect(err).toContain("Bukti transfer wajib");
   });
 
-  it("menerima payload klaim pengeluaran yang valid", () => {
+  it("menerima payload klaim multi-item yang valid", () => {
     const err = validateClaimPayload({
-      schedule_id: "11111111-1111-1111-1111-111111111111",
-      expense_date: "2026-12-10",
-      category: "Transportasi",
-      description: "BBM dan tol perjalanan instalasi jaringan Surabaya",
-      amount: 175000,
-      receipt_url: "https://drive.google.com/file/d/struk-bbm",
+      items: [
+        {
+          category: "Transportasi",
+          expense_date: "2026-12-08",
+          amount: 120000,
+          description: "BBM operasional ke lokasi klien",
+        },
+        {
+          category: "Material Darurat",
+          expense_date: "2026-12-08",
+          amount: 75000,
+          description: "Konektor RJ45 Cat6",
+        },
+      ],
     });
     expect(err).toBeNull();
   });

@@ -7,8 +7,9 @@ export type ScheduleStatus =
   | "rejected"
   | "completed";
 
-export type ReportStatus = "submitted" | "reviewed";
-export type ClaimStatus = "pending" | "approved" | "rejected" | "paid";
+export type ReportStatus = "draft" | "submitted" | "reviewed";
+export type ReportResultStatus = "tuntas" | "sebagian" | "perlu_kunjungan_ulang";
+export type ClaimStatus = "pending" | "approved" | "rejected" | "claimed";
 export type LeaveStatus = "pending" | "approved" | "rejected";
 
 export interface JwtUserPayload {
@@ -48,24 +49,46 @@ export interface CreateScheduleInput {
   participant_ids?: string[];
 }
 
-export interface CreateReportInput {
-  schedule_id: string;
-  summary: string;
-  technical_notes?: string;
-  issues_found?: string;
-  evidence_url?: string;
+export interface CompleteScheduleInput {
   actual_start: string;
   actual_end: string;
   actual_change_reason?: string;
 }
 
+export interface CreateReportInput {
+  schedule_id: string;
+  summary: string;
+  result_status?: ReportResultStatus;
+  technical_notes?: string;
+  issues_found?: string;
+  photo_paths?: string[];
+  document_path?: string | null;
+  submit_now?: boolean;
+}
+
+export interface ClaimItemInput {
+  category: string;
+  expense_date: string;
+  amount: number;
+  description: string;
+  receipt_path?: string | null;
+}
+
 export interface CreateClaimInput {
   schedule_id?: string | null;
-  expense_date: string;
-  category: string;
-  description: string;
-  amount: number;
-  receipt_url?: string;
+  items: ClaimItemInput[];
+}
+
+export interface ReviewClaimInput {
+  decision: "approved" | "rejected";
+  approved_item_ids?: string[];
+  director_note?: string;
+  rejection_note?: string;
+}
+
+export interface ConfirmTransferInput {
+  transfer_at: string;
+  transfer_proof_path: string;
 }
 
 export interface CreateLeaveInput {

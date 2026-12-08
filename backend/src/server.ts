@@ -6,6 +6,8 @@ import { supabase } from "./config/supabase";
 import authRoutes from "./routes/auth.routes";
 import scheduleRoutes from "./routes/schedule.routes";
 import reportRoutes from "./routes/report.routes";
+import claimRoutes from "./routes/claim.routes";
+import leaveRoutes from "./routes/leave.routes";
 
 dotenv.config();
 
@@ -161,6 +163,8 @@ app.get("/api/health", async (_req, res) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/schedules", scheduleRoutes);
 app.use("/api/reports", reportRoutes);
+app.use("/api/claims", claimRoutes);
+app.use("/api/leaves", leaveRoutes);
 
 if (process.env.VERCEL !== "1") {
   app.listen(PORT, () => {

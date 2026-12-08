@@ -17,6 +17,7 @@ import {
   Users,
   ShieldCheck,
   FileSpreadsheet,
+  CalendarCheck2,
   LogOut,
   Menu,
   X,
@@ -32,23 +33,14 @@ import { LoginPage } from "./pages/LoginPage";
 import { KalenderKaryawanPage } from "./pages/karyawan/KalenderKaryawanPage";
 import { AjukanJadwalPage } from "./pages/karyawan/AjukanJadwalPage";
 import { LaporanKerjaPage } from "./pages/karyawan/LaporanKerjaPage";
+import { AjukanCutiPage } from "./pages/karyawan/AjukanCutiPage";
+import { AjukanKlaimPage } from "./pages/karyawan/AjukanKlaimPage";
+import { KlaimSayaPage } from "./pages/karyawan/KlaimSayaPage";
 import { PersetujuanPage } from "./pages/direktur/PersetujuanPage";
-import { KalenderTimPage } from "./pages/direktur/KalenderTimPage";
 import { LaporanTimPage } from "./pages/direktur/LaporanTimPage";
-
-function PlaceholderScreen({ code, title }: { code: string; title: string }) {
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-      <span className="inline-block rounded bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
-        {code}
-      </span>
-      <h1 className="mt-2 text-xl font-bold text-slate-900">{title}</h1>
-      <p className="mt-1 text-sm text-slate-500">
-        Modul ini dijadwalkan pada tahap pengembangan berikutnya setelah modul Laporan Kerja selesai diuji.
-      </p>
-    </div>
-  );
-}
+import { KlaimTimPage } from "./pages/direktur/KlaimTimPage";
+import { CutiTimPage } from "./pages/direktur/CutiTimPage";
+import { KalenderTimPage } from "./pages/direktur/KalenderTimPage";
 
 function DashboardLayout({
   user,
@@ -72,8 +64,10 @@ function DashboardLayout({
   ];
 
   const direkturMenus = [
-    { path: "/direktur/persetujuan", label: "Persetujuan (W8)", icon: ShieldCheck },
+    { path: "/direktur/persetujuan", label: "Persetujuan Jadwal (W8)", icon: ShieldCheck },
     { path: "/direktur/laporan-tim", label: "Laporan Kerja Tim (W9)", icon: FileSpreadsheet },
+    { path: "/direktur/klaim", label: "Klaim Biaya (W10)", icon: Receipt },
+    { path: "/direktur/cuti", label: "Persetujuan Cuti", icon: CalendarCheck2 },
     { path: "/direktur/kalender-tim", label: "Kalender Tim (W11)", icon: Users },
   ];
 
@@ -93,7 +87,7 @@ function DashboardLayout({
               alt="Logo PT Putra Artha Solusindo"
               width={32}
               height={32}
-              className="h-8 w-8 rounded object-contain border border-slate-100 bg-white"
+              className="h-8 w-8 rounded border border-slate-100 bg-white object-contain"
             />
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-wider text-orange-600">
@@ -135,7 +129,7 @@ function DashboardLayout({
         </nav>
       </aside>
 
-      <div className="flex flex-1 flex-col min-w-0">
+      <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <button
@@ -253,15 +247,33 @@ export default function App() {
           />
           <Route
             path="/karyawan/ajukan-cuti"
-            element={<PlaceholderScreen code="W3" title="Ajukan Cuti" />}
+            element={
+              user.role === "karyawan" ? (
+                <AjukanCutiPage />
+              ) : (
+                <Navigate to={defaultHome} replace />
+              )
+            }
           />
           <Route
             path="/karyawan/ajukan-klaim"
-            element={<PlaceholderScreen code="W6" title="Ajukan Klaim Biaya" />}
+            element={
+              user.role === "karyawan" ? (
+                <AjukanKlaimPage />
+              ) : (
+                <Navigate to={defaultHome} replace />
+              )
+            }
           />
           <Route
             path="/karyawan/klaim-saya"
-            element={<PlaceholderScreen code="W7" title="Daftar Klaim Saya" />}
+            element={
+              user.role === "karyawan" ? (
+                <KlaimSayaPage />
+              ) : (
+                <Navigate to={defaultHome} replace />
+              )
+            }
           />
 
           {/* Rute Direktur */}
@@ -280,6 +292,26 @@ export default function App() {
             element={
               user.role === "direktur" ? (
                 <LaporanTimPage />
+              ) : (
+                <Navigate to={defaultHome} replace />
+              )
+            }
+          />
+          <Route
+            path="/direktur/klaim"
+            element={
+              user.role === "direktur" ? (
+                <KlaimTimPage />
+              ) : (
+                <Navigate to={defaultHome} replace />
+              )
+            }
+          />
+          <Route
+            path="/direktur/cuti"
+            element={
+              user.role === "direktur" ? (
+                <CutiTimPage />
               ) : (
                 <Navigate to={defaultHome} replace />
               )

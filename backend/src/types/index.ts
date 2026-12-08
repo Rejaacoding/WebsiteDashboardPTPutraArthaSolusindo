@@ -8,6 +8,8 @@ export type ScheduleStatus =
   | "completed";
 
 export type ReportStatus = "submitted" | "reviewed";
+export type ClaimStatus = "pending" | "approved" | "rejected" | "paid";
+export type LeaveStatus = "pending" | "approved" | "rejected";
 
 export interface JwtUserPayload {
   id: string;
@@ -46,23 +48,6 @@ export interface CreateScheduleInput {
   participant_ids?: string[];
 }
 
-export interface WorkReport {
-  id: string;
-  schedule_id: string;
-  submitted_by: string;
-  summary: string;
-  technical_notes: string | null;
-  issues_found: string | null;
-  evidence_url: string | null;
-  actual_start: string;
-  actual_end: string;
-  actual_change_reason: string | null;
-  status: ReportStatus;
-  director_note: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
 export interface CreateReportInput {
   schedule_id: string;
   summary: string;
@@ -72,4 +57,20 @@ export interface CreateReportInput {
   actual_start: string;
   actual_end: string;
   actual_change_reason?: string;
+}
+
+export interface CreateClaimInput {
+  schedule_id?: string | null;
+  expense_date: string;
+  category: string;
+  description: string;
+  amount: number;
+  receipt_url?: string;
+}
+
+export interface CreateLeaveInput {
+  leave_type: string;
+  start_date: string;
+  end_date: string;
+  reason: string;
 }

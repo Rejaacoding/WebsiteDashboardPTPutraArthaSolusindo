@@ -1,44 +1,175 @@
-import { describe, expect, it } from "vitest";
-import { validateUploadPayload } from "../services/storage.service";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-describe("Private Storage Security Validation (AC-5)", () => {
-  const validPngBase64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString("base64");
-  const fakeScriptBase64 = Buffer.from("<script>alert(1)</script>").toString("base64");
+const storageMocks = vi.hoisted(() => ({
+  upload: vi.fn(),
+  createSignedUrl: vi.fn(),
+  maybeSingle: vi.fn(),
+}));
 
-  it("menolak karyawan mengunggah ke bucket transfer-proofs", () => {
-    const res = validateUploadPayload({
-      bucket: "transfer-proofs",
-      folder: "transfers",
-      filename: "bukti.png",
-      mime_type: "image/png",
-      base64_data: validPngBase64,
-      role: "karyawan",
-    });
-    expect(res.error).toContain("Hanya Direktur");
+vi.mock("../config/supabase", () => ({
+  supabase: {
+    storage: {
+      from: vi.fn(() => ({
+        upload: storageMocks.upload,
+        createSignedUrl: storageMocks.createSignedUrl,
+      })),
+    },
+    from: vi.fn(() => ({
+      select: vi.fn(() => ({
+        eq: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            maybeSingle: storageMocks.maybeSingle,
+          })),
+        })),
+      })),
+    })),
+  },
+}));
+
+import {
+  detectFileSignature,
+  getAuthorizedSignedUrl,
+  uploadPrivateFile,
+  validateUploadPayload,
+} from "../services/storage.service";
+
+describe("Private Storage Security & Signed URLs (AC-5)", () => {
+  const validPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString("base64");
+  const validJpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]).toString("base64");
+  const validPdf = Buffer.from("%PDF-1.7\n1 0 obj").toString("base64");
+  const validWebp = Buffer.from("RIFF1234WEBP").toString("base64");
+  const fakeScript = Buffer.from("<script>alert(1)</script>").toString("base64");
+
+  beforeEach(() => {
+    vi.clearAllMocks();
   });
 
-  it("menolak berkas teks/script yang menyamar sebagai PNG", () => {
-    const res = validateUploadPayload({
-      bucket: "receipts-and-reports",
-      folder: "receipts",
-      filename: "struk.png",
-      mime_type: "image/png",
-      base64_data: fakeScriptBase64,
-      role: "karyawan",
-    });
-    expect(res.error).toContain("tidak sesuai dengan format");
+  it("mendeteksi signature JPEG, PNG, WEBP, dan PDF secara akurat", () => {
+    expect(detectFileSignature(Buffer.from(validJpg, "base64"))).toBe("image/jpeg");
+    expect(detectFileSignature(Buffer.from(validPng, "base64"))).toBe("image/png");
+    expect(detectFileSignature(Buffer.from(validWebp, "base64"))).toBe("image/webp");
+    expect(detectFileSignature(Buffer.from(validPdf, "base64"))).toBe("application/pdf");
+    expect(detectFileSignature(Buffer.from("ab"))).toBeNull();
   });
 
-  it("menerima berkas PNG valid pada bucket receipts-and-reports", () => {
-    const res = validateUploadPayload({
+  it("menolak bucket tidak valid, folder tidak valid, dan ukuran melebihi 3 MB", () => {
+    expect(
+      validateUploadPayload({
+        bucket: "public-bucket",
+        folder: "reports",
+        mime_type: "image/png",
+        base64_data: validPng,
+        role: "karyawan",
+      }).error
+    ).toContain("Bucket");
+
+    expect(
+      validateUploadPayload({
+        bucket: "receipts-and-reports",
+        folder: "invalid-dir",
+        mime_type: "image/png",
+        base64_data: validPng,
+        role: "karyawan",
+      }).error
+    ).toContain("Folder");
+
+    const hugeBuffer = Buffer.alloc(3 * 1024 * 1024 + 10, 0x41);
+    expect(
+      validateUploadPayload({
+        bucket: "receipts-and-reports",
+        folder: "reports",
+        mime_type: "image/png",
+        base64_data: hugeBuffer.toString("base64"),
+        role: "karyawan",
+      }).error
+    ).toContain("3 MB");
+  });
+
+  it("menolak karyawan mengunggah ke bucket transfer-proofs dan menolak skrip palsu", () => {
+    expect(
+      validateUploadPayload({
+        bucket: "transfer-proofs",
+        folder: "transfers",
+        filename: "bukti.png",
+        mime_type: "image/png",
+        base64_data: validPng,
+        role: "karyawan",
+      }).error
+    ).toContain("Hanya Direktur");
+
+    expect(
+      validateUploadPayload({
+        bucket: "receipts-and-reports",
+        folder: "receipts",
+        filename: "struk.png",
+        mime_type: "image/png",
+        base64_data: fakeScript,
+        role: "karyawan",
+      }).error
+    ).toContain("tidak sesuai dengan format");
+  });
+
+  it("mengunggah berkas valid dan mengembalikan signed URL sementara", async () => {
+    storageMocks.upload.mockResolvedValue({ error: null });
+    storageMocks.createSignedUrl.mockResolvedValue({
+      data: { signedUrl: "https://storage.local/signed-123" },
+      error: null,
+    });
+
+    const res = await uploadPrivateFile({
+      userId: "user-1",
+      role: "karyawan",
       bucket: "receipts-and-reports",
       folder: "reports",
-      filename: "dokumentasi.png",
+      filename: "foto lapangan.png",
       mime_type: "image/png",
-      base64_data: validPngBase64,
-      role: "karyawan",
+      base64_data: validPng,
     });
+
     expect(res.error).toBeUndefined();
-    expect(res.detectedMime).toBe("image/png");
+    expect(res.data?.path).toContain("user-1/reports/");
+    expect(res.data?.signed_url).toBe("https://storage.local/signed-123");
+  });
+
+  it("menolak path traversal dan akses lintas pengguna pada bucket privat", async () => {
+    const traversal = await getAuthorizedSignedUrl(
+      "user-1",
+      "karyawan",
+      "receipts-and-reports",
+      "user-1/../user-2/secret.png"
+    );
+    expect(traversal.code).toBe(400);
+
+    const crossUserReport = await getAuthorizedSignedUrl(
+      "user-1",
+      "karyawan",
+      "receipts-and-reports",
+      "user-2/reports/foto.png"
+    );
+    expect(crossUserReport.code).toBe(403);
+
+    storageMocks.maybeSingle.mockResolvedValue({ data: null });
+    const crossUserTransfer = await getAuthorizedSignedUrl(
+      "user-1",
+      "karyawan",
+      "transfer-proofs",
+      "dir-1/transfers/bukti-orang-lain.png"
+    );
+    expect(crossUserTransfer.code).toBe(403);
+  });
+
+  it("mengizinkan Direktur membuka berkas privat via signed URL", async () => {
+    storageMocks.createSignedUrl.mockResolvedValue({
+      data: { signedUrl: "https://storage.local/signed-dir" },
+      error: null,
+    });
+
+    const res = await getAuthorizedSignedUrl(
+      "dir-1",
+      "direktur",
+      "receipts-and-reports",
+      "user-2/reports/foto.png"
+    );
+    expect(res.data?.signed_url).toBe("https://storage.local/signed-dir");
   });
 });

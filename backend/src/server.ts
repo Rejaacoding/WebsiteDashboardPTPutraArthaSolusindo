@@ -23,7 +23,6 @@ app.use((_req, res, next) => {
 
 const defaultOrigins = [
   "https://dashboard-ptpas.vercel.app",
-  "https://pas-dashboard-pink.vercel.app",
   "http://localhost:5173",
 ];
 

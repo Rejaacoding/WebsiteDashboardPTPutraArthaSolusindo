@@ -8,6 +8,7 @@ import scheduleRoutes from "./routes/schedule.routes";
 import reportRoutes from "./routes/report.routes";
 import claimRoutes from "./routes/claim.routes";
 import leaveRoutes from "./routes/leave.routes";
+import dashboardRoutes from "./routes/dashboard.routes";
 
 dotenv.config();
 
@@ -165,6 +166,7 @@ app.use("/api/schedules", scheduleRoutes);
 app.use("/api/reports", reportRoutes);
 app.use("/api/claims", claimRoutes);
 app.use("/api/leaves", leaveRoutes);
+app.use("/api/dashboard", dashboardRoutes);
 
 if (process.env.VERCEL !== "1") {
   app.listen(PORT, () => {

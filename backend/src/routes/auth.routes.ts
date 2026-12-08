@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { supabase } from "../config/supabase";
 import { authenticateToken, type AuthRequest } from "../middlewares/auth.middleware";
+import { loginRateLimiter } from "../middlewares/rateLimit.middleware";
 
 const router = Router();
 
@@ -14,6 +15,9 @@ interface ProfileRow {
   role: "karyawan" | "direktur";
   jabatan?: string | null;
   department?: string | null;
+  bank_name?: string | null;
+  bank_account_number?: string | null;
+  bank_account_holder?: string | null;
   password_hash?: string | null;
   password?: string | null;
 }
@@ -57,9 +61,7 @@ export async function verifyAndUpgradePassword(
  *         application/json:
  *           schema:
  *             type: object
- *             required:
- *               - email
- *               - password
+ *             required: [email, password]
  *             properties:
  *               email:
  *                 type: string
@@ -72,8 +74,10 @@ export async function verifyAndUpgradePassword(
  *         description: Login berhasil
  *       401:
  *         description: Email atau password tidak sesuai
+ *       429:
+ *         description: Terlalu banyak percobaan login
  */
-router.post("/login", async (req: Request, res: Response) => {
+router.post("/login", loginRateLimiter, async (req: Request, res: Response) => {
   const rawEmail = typeof req.body?.email === "string" ? req.body.email : "";
   const password = typeof req.body?.password === "string" ? req.body.password : "";
   const email = rawEmail.trim().toLowerCase();
@@ -145,7 +149,7 @@ router.post("/login", async (req: Request, res: Response) => {
  *   get:
  *     tags:
  *       - Authentication
- *     summary: Ambil profil pengguna dari sesi JWT aktif
+ *     summary: Ambil profil lengkap pengguna dari sesi JWT aktif
  *     security:
  *       - bearerAuth: []
  *     responses:
@@ -155,7 +159,7 @@ router.post("/login", async (req: Request, res: Response) => {
 router.get("/me", authenticateToken, async (req: AuthRequest, res: Response) => {
   const { data: profile, error } = await supabase
     .from("profiles")
-    .select("id, email, full_name, role, jabatan")
+    .select("id, email, full_name, role, jabatan, bank_name, bank_account_number, bank_account_holder")
     .eq("id", req.user!.id)
     .maybeSingle();
 
@@ -167,12 +171,100 @@ router.get("/me", authenticateToken, async (req: AuthRequest, res: Response) => 
         full_name: req.user!.full_name || req.user!.email,
         role: req.user!.role,
         jabatan: null,
+        bank_name: null,
+        bank_account_number: null,
+        bank_account_holder: null,
       },
     });
     return;
   }
 
   res.json({ user: profile });
+});
+
+/**
+ * @openapi
+ * /api/auth/profile:
+ *   patch:
+ *     tags:
+ *       - Authentication
+ *     summary: Perbarui data rekening pencairan klaim atau kata sandi pengguna
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               bank_name:
+ *                 type: string
+ *               bank_account_number:
+ *                 type: string
+ *               bank_account_holder:
+ *                 type: string
+ *               new_password:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Profil berhasil diperbarui
+ */
+router.patch("/profile", authenticateToken, async (req: AuthRequest, res: Response) => {
+  const bankName = typeof req.body?.bank_name === "string" ? req.body.bank_name.trim() : undefined;
+  const bankAccountNumber =
+    typeof req.body?.bank_account_number === "string"
+      ? req.body.bank_account_number.trim()
+      : undefined;
+  const bankAccountHolder =
+    typeof req.body?.bank_account_holder === "string"
+      ? req.body.bank_account_holder.trim()
+      : undefined;
+  const newPassword =
+    typeof req.body?.new_password === "string" ? req.body.new_password.trim() : "";
+
+  if (bankAccountNumber && !/^[0-9\s-]{5,30}$/.test(bankAccountNumber)) {
+    res.status(400).json({ message: "Nomor rekening harus berupa angka sepanjang 5 sampai 30 digit." });
+    return;
+  }
+
+  if (newPassword && newPassword.length < 6) {
+    res.status(400).json({ message: "Kata sandi baru minimal 6 karakter." });
+    return;
+  }
+
+  const updates: Record<string, string | null> = {};
+  if (bankName !== undefined) updates.bank_name = bankName || null;
+  if (bankAccountNumber !== undefined) updates.bank_account_number = bankAccountNumber || null;
+  if (bankAccountHolder !== undefined) updates.bank_account_holder = bankAccountHolder || null;
+
+  if (newPassword) {
+    updates.password_hash = await bcrypt.hash(newPassword, 12);
+  }
+
+  if (Object.keys(updates).length === 0) {
+    res.status(400).json({ message: "Tidak ada perubahan data yang dikirim." });
+    return;
+  }
+
+  const { data: updated, error } = await supabase
+    .from("profiles")
+    .update(updates)
+    .eq("id", req.user!.id)
+    .select("id, email, full_name, role, jabatan, bank_name, bank_account_number, bank_account_holder")
+    .single();
+
+  if (error || !updated) {
+    res.status(500).json({ message: error?.message || "Gagal memperbarui profil." });
+    return;
+  }
+
+  res.json({
+    message: newPassword
+      ? "Profil rekening dan kata sandi berhasil diperbarui."
+      : "Data rekening pencairan berhasil disimpan.",
+    user: updated,
+  });
 });
 
 export default router;

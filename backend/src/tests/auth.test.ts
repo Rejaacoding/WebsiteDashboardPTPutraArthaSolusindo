@@ -1,3 +1,4 @@
+import { clearLoginRateLimitStore } from "../middlewares/rateLimit.middleware";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import express from "express";
 import request from "supertest";
@@ -38,6 +39,7 @@ function createTestApp() {
 describe("Auth Login & JWT Middleware Regression Tests", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearLoginRateLimitStore();
     process.env.JWT_SECRET = "test-secret-key-for-unit-test";
   });
 

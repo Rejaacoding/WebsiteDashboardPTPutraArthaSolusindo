@@ -1,9 +1,24 @@
-﻿import type { Request, Response, NextFunction } from "express";
+import type { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
-import type { JwtUserPayload, UserRole } from "../types";
+import type { UserRole } from "../types";
+
+export interface AuthenticatedUser {
+  id: string;
+  email: string;
+  role: UserRole;
+  full_name?: string;
+}
 
 export interface AuthRequest extends Request {
-  user?: JwtUserPayload;
+  user?: AuthenticatedUser;
+}
+
+interface JwtClaims {
+  id?: string;
+  sub?: string;
+  email?: string;
+  role?: UserRole;
+  full_name?: string;
 }
 
 export function authenticateToken(
@@ -12,42 +27,46 @@ export function authenticateToken(
   next: NextFunction
 ): void {
   const authHeader = req.headers.authorization;
-  const token = authHeader && authHeader.split(" ")[1];
+  const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
 
   if (!token) {
     res.status(401).json({ message: "Token autentikasi tidak ditemukan." });
     return;
   }
 
-  const secret = process.env.JWT_SECRET;
-  if (!secret) {
-    res.status(500).json({ message: "Konfigurasi JWT_SECRET belum diatur." });
+  const jwtSecret = (process.env.JWT_SECRET || "").trim();
+  if (!jwtSecret) {
+    res.status(503).json({ message: "Konfigurasi keamanan server belum lengkap." });
     return;
   }
 
   try {
-    const decoded = jwt.verify(token, secret) as JwtUserPayload;
-    req.user = decoded;
+    const decoded = jwt.verify(token, jwtSecret) as JwtClaims;
+    const userId = decoded.id || decoded.sub;
+
+    if (!userId || !decoded.role) {
+      res.status(401).json({ message: "Payload token tidak valid." });
+      return;
+    }
+
+    req.user = {
+      id: userId,
+      email: decoded.email || "",
+      role: decoded.role,
+      full_name: decoded.full_name,
+    };
     next();
   } catch {
-    res.status(403).json({ message: "Token tidak valid atau sudah kedaluwarsa." });
+    res.status(401).json({ message: "Sesi tidak valid atau sudah kedaluwarsa." });
   }
 }
 
 export function authorizeRole(...allowedRoles: UserRole[]) {
   return (req: AuthRequest, res: Response, next: NextFunction): void => {
-    if (!req.user) {
-      res.status(401).json({ message: "Pengguna belum terautentikasi." });
+    if (!req.user || !allowedRoles.includes(req.user.role)) {
+      res.status(403).json({ message: "Anda tidak memiliki hak akses untuk tindakan ini." });
       return;
     }
-
-    if (!allowedRoles.includes(req.user.role)) {
-      res.status(403).json({
-        message: `Akses ditolak. Fitur ini khusus peran: ${allowedRoles.join(", ")}.`,
-      });
-      return;
-    }
-
     next();
   };
 }

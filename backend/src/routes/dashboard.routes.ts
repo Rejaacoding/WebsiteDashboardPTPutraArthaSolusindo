@@ -4,6 +4,18 @@ import { authenticateToken, authorizeRole } from "../middlewares/auth.middleware
 
 const router = Router();
 
+/**
+ * @openapi
+ * /api/dashboard/summary:
+ *   get:
+ *     summary: Ambil ringkasan antrean operasional, statistik teknisi, dan rekap klaim untuk Direktur
+ *     tags: [Dashboard]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Data ringkasan eksekutif
+ */
 router.get(
   "/summary",
   authenticateToken,

@@ -16,6 +16,25 @@ import {
 
 const router = Router();
 
+/**
+ * @openapi
+ * /api/claims:
+ *   get:
+ *     summary: Ambil daftar klaim biaya multi-item beserta rincian item
+ *     tags: [Expense Claims]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: status
+ *         required: false
+ *         schema:
+ *           type: string
+ *           enum: [pending, approved, rejected, claimed]
+ *     responses:
+ *       200:
+ *         description: Daftar klaim biaya
+ */
 router.get("/", authenticateToken, async (req: AuthRequest, res) => {
   const statusFilter = req.query.status ? String(req.query.status) : undefined;
   try {
@@ -26,6 +45,44 @@ router.get("/", authenticateToken, async (req: AuthRequest, res) => {
   }
 });
 
+/**
+ * @openapi
+ * /api/claims:
+ *   post:
+ *     summary: Ajukan klaim biaya multi-item dengan nomor otomatis KLM-YYYY-XXXX
+ *     tags: [Expense Claims]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [items]
+ *             properties:
+ *               schedule_id:
+ *                 type: string
+ *               items:
+ *                 type: array
+ *                 items:
+ *                   type: object
+ *                   required: [category, expense_date, amount, description]
+ *                   properties:
+ *                     category:
+ *                       type: string
+ *                     expense_date:
+ *                       type: string
+ *                     amount:
+ *                       type: number
+ *                     description:
+ *                       type: string
+ *                     receipt_path:
+ *                       type: string
+ *     responses:
+ *       201:
+ *         description: Klaim biaya berhasil dibuat
+ */
 router.post(
   "/",
   authenticateToken,
@@ -54,6 +111,24 @@ router.post(
   }
 );
 
+/**
+ * @openapi
+ * /api/claims/{id}:
+ *   put:
+ *     summary: Revisi dan kirim ulang klaim biaya yang berstatus ditolak
+ *     tags: [Expense Claims]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Revisi klaim berhasil dikirim ulang
+ */
 router.put(
   "/:id",
   authenticateToken,
@@ -79,6 +154,43 @@ router.put(
   }
 );
 
+/**
+ * @openapi
+ * /api/claims/{id}/review:
+ *   patch:
+ *     summary: Direktur meninjau klaim per item (checkbox) atau menolak dengan catatan
+ *     tags: [Expense Claims]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [decision]
+ *             properties:
+ *               decision:
+ *                 type: string
+ *                 enum: [approved, rejected]
+ *               approved_item_ids:
+ *                 type: array
+ *                 items:
+ *                   type: string
+ *               director_note:
+ *                 type: string
+ *               rejection_note:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Hasil tinjauan klaim tersimpan
+ */
 router.patch(
   "/:id/review",
   authenticateToken,
@@ -110,6 +222,36 @@ router.patch(
   }
 );
 
+/**
+ * @openapi
+ * /api/claims/{id}/transfer:
+ *   patch:
+ *     summary: Direktur mengonfirmasi transfer dana dan mengunggah bukti transfer (mengunci status ke claimed)
+ *     tags: [Expense Claims]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [transfer_at, transfer_proof_path]
+ *             properties:
+ *               transfer_at:
+ *                 type: string
+ *               transfer_proof_path:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Status klaim terkunci sebagai claimed
+ */
 router.patch(
   "/:id/transfer",
   authenticateToken,

@@ -13,6 +13,18 @@ import {
 
 const router = Router();
 
+/**
+ * @openapi
+ * /api/reports:
+ *   get:
+ *     summary: Ambil daftar Work Report (Karyawan melihat miliknya, Direktur melihat semua)
+ *     tags: [Work Reports]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Daftar Work Report
+ */
 router.get("/", authenticateToken, async (req: AuthRequest, res) => {
   try {
     const reports = await listReports(req.user!.id, req.user!.role);
@@ -22,6 +34,47 @@ router.get("/", authenticateToken, async (req: AuthRequest, res) => {
   }
 });
 
+/**
+ * @openapi
+ * /api/reports:
+ *   post:
+ *     summary: Simpan draft atau kirim final Work Report setelah jadwal selesai (wajib min. 1 foto saat kirim final)
+ *     tags: [Work Reports]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [schedule_id, summary]
+ *             properties:
+ *               schedule_id:
+ *                 type: string
+ *               summary:
+ *                 type: string
+ *               result_status:
+ *                 type: string
+ *                 enum: [tuntas, sebagian, perlu_kunjungan_ulang]
+ *               technical_notes:
+ *                 type: string
+ *               issues_found:
+ *                 type: string
+ *               photo_paths:
+ *                 type: array
+ *                 items:
+ *                   type: string
+ *               document_path:
+ *                 type: string
+ *               submit_now:
+ *                 type: boolean
+ *     responses:
+ *       201:
+ *         description: Work Report tersimpan
+ *       400:
+ *         description: Validasi gagal atau jadwal belum ditandai selesai
+ */
 router.post(
   "/",
   authenticateToken,
@@ -53,6 +106,33 @@ router.post(
   }
 );
 
+/**
+ * @openapi
+ * /api/reports/{id}/review:
+ *   patch:
+ *     summary: Direktur menandai Work Report telah ditinjau
+ *     tags: [Work Reports]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: false
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               director_note:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Work Report ditandai sudah ditinjau
+ */
 router.patch(
   "/:id/review",
   authenticateToken,

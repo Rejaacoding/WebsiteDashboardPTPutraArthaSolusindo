@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { supabase } from "../config/supabase";
+import { authenticateToken, type AuthRequest } from "../middlewares/auth.middleware";
 
 const router = Router();
 
@@ -11,6 +12,7 @@ interface ProfileRow {
   name?: string;
   email: string;
   role: "karyawan" | "direktur";
+  jabatan?: string | null;
   department?: string | null;
   password_hash?: string | null;
   password?: string | null;
@@ -28,7 +30,6 @@ export async function verifyAndUpgradePassword(
     return bcrypt.compare(plainPassword, storedHash);
   }
 
-  // Upgrade legacy plaintext seed passwords to bcrypt hash on first valid login
   if (plainPassword === storedHash) {
     const upgradedHash = await bcrypt.hash(plainPassword, 12);
     if ("password_hash" in profile) {
@@ -68,7 +69,7 @@ export async function verifyAndUpgradePassword(
  *                 example: demo123
  *     responses:
  *       200:
- *         description: Login berhasil, mengembalikan JWT token dan profil pengguna
+ *         description: Login berhasil
  *       401:
  *         description: Email atau password tidak sesuai
  */
@@ -84,7 +85,6 @@ router.post("/login", async (req: Request, res: Response) => {
 
   const jwtSecret = (process.env.JWT_SECRET || "").trim();
   if (!jwtSecret) {
-    console.error("[AUTH] JWT_SECRET tidak terkonfigurasi di environment.");
     res.status(503).json({ message: "Konfigurasi keamanan server belum lengkap." });
     return;
   }
@@ -96,7 +96,6 @@ router.post("/login", async (req: Request, res: Response) => {
     .maybeSingle<ProfileRow>();
 
   if (error) {
-    console.error("[AUTH] Gagal membaca tabel profiles:", error.message);
     res.status(503).json({
       message: "Koneksi ke layanan database sedang terganggu. Silakan coba sesaat lagi.",
     });
@@ -135,9 +134,45 @@ router.post("/login", async (req: Request, res: Response) => {
       full_name: fullName,
       email: profile.email,
       role: profile.role,
-      department: profile.department ?? null,
+      jabatan: profile.jabatan ?? profile.department ?? null,
     },
   });
+});
+
+/**
+ * @openapi
+ * /api/auth/me:
+ *   get:
+ *     tags:
+ *       - Authentication
+ *     summary: Ambil profil pengguna dari sesi JWT aktif
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Profil pengguna aktif
+ */
+router.get("/me", authenticateToken, async (req: AuthRequest, res: Response) => {
+  const { data: profile, error } = await supabase
+    .from("profiles")
+    .select("id, email, full_name, role, jabatan")
+    .eq("id", req.user!.id)
+    .maybeSingle();
+
+  if (error || !profile) {
+    res.json({
+      user: {
+        id: req.user!.id,
+        email: req.user!.email,
+        full_name: req.user!.full_name || req.user!.email,
+        role: req.user!.role,
+        jabatan: null,
+      },
+    });
+    return;
+  }
+
+  res.json({ user: profile });
 });
 
 export default router;

@@ -10,12 +10,16 @@ import {
 import {
   Calendar,
   FilePlus,
+  FileCheck2,
   CalendarOff,
   Receipt,
   ClipboardCheck,
   Users,
   ShieldCheck,
+  FileSpreadsheet,
   LogOut,
+  Menu,
+  X,
 } from "lucide-react";
 import {
   apiRequest,
@@ -27,8 +31,10 @@ import type { UserProfile } from "./types/api";
 import { LoginPage } from "./pages/LoginPage";
 import { KalenderKaryawanPage } from "./pages/karyawan/KalenderKaryawanPage";
 import { AjukanJadwalPage } from "./pages/karyawan/AjukanJadwalPage";
+import { LaporanKerjaPage } from "./pages/karyawan/LaporanKerjaPage";
 import { PersetujuanPage } from "./pages/direktur/PersetujuanPage";
 import { KalenderTimPage } from "./pages/direktur/KalenderTimPage";
+import { LaporanTimPage } from "./pages/direktur/LaporanTimPage";
 
 function PlaceholderScreen({ code, title }: { code: string; title: string }) {
   return (
@@ -38,7 +44,7 @@ function PlaceholderScreen({ code, title }: { code: string; title: string }) {
       </span>
       <h1 className="mt-2 text-xl font-bold text-slate-900">{title}</h1>
       <p className="mt-1 text-sm text-slate-500">
-        Akan dikerjakan pada Fase 3–5 setelah Demo 1 (Jadwal Kerja) selesai diuji.
+        Modul ini dijadwalkan pada tahap pengembangan berikutnya setelah modul Laporan Kerja selesai diuji.
       </p>
     </div>
   );
@@ -54,10 +60,12 @@ function DashboardLayout({
   children: React.ReactNode;
 }) {
   const location = useLocation();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const karyawanMenus = [
     { path: "/karyawan/kalender", label: "Kalender Kerja (W1)", icon: Calendar },
     { path: "/karyawan/ajukan-jadwal", label: "Ajukan Jadwal (W2)", icon: FilePlus },
+    { path: "/karyawan/laporan-kerja", label: "Laporan Kerja (W4)", icon: FileCheck2 },
     { path: "/karyawan/ajukan-cuti", label: "Ajukan Cuti (W3)", icon: CalendarOff },
     { path: "/karyawan/ajukan-klaim", label: "Ajukan Klaim (W6)", icon: Receipt },
     { path: "/karyawan/klaim-saya", label: "Klaim Saya (W7)", icon: ClipboardCheck },
@@ -65,6 +73,7 @@ function DashboardLayout({
 
   const direkturMenus = [
     { path: "/direktur/persetujuan", label: "Persetujuan (W8)", icon: ShieldCheck },
+    { path: "/direktur/laporan-tim", label: "Laporan Kerja Tim (W9)", icon: FileSpreadsheet },
     { path: "/direktur/kalender-tim", label: "Kalender Tim (W11)", icon: Users },
   ];
 
@@ -72,14 +81,35 @@ function DashboardLayout({
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900">
-      <aside className="w-64 border-r border-slate-200 bg-white p-4">
-        <div className="mb-6 border-b border-slate-100 pb-4">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Internal System
-          </p>
-          <h2 className="text-sm font-bold text-slate-900">
-            Dasboard Manajemen PTPutraArthaSolusindo
-          </h2>
+      <aside
+        className={`${
+          mobileMenuOpen ? "fixed inset-y-0 left-0 z-40 block" : "hidden"
+        } w-64 border-r border-slate-200 bg-white p-4 md:block`}
+      >
+        <div className="mb-6 flex items-center justify-between border-b border-slate-100 pb-4">
+          <div className="flex items-center gap-2.5">
+            <img
+              src="/logoindustri.jpg"
+              alt="Logo PT Putra Artha Solusindo"
+              width={32}
+              height={32}
+              className="h-8 w-8 rounded object-contain border border-slate-100 bg-white"
+            />
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-orange-600">
+                PT Putra Artha Solusindo
+              </p>
+              <h2 className="text-xs font-bold text-slate-900">Dasboard Manajemen</h2>
+            </div>
+          </div>
+          <button
+            type="button"
+            aria-label="Tutup navigasi"
+            onClick={() => setMobileMenuOpen(false)}
+            className="cursor-pointer rounded p-1 text-slate-500 hover:bg-slate-100 md:hidden"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
 
         <nav className="space-y-1">
@@ -90,6 +120,7 @@ function DashboardLayout({
               <Link
                 key={item.path}
                 to={item.path}
+                onClick={() => setMobileMenuOpen(false)}
                 className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
                   active
                     ? "bg-slate-900 text-white"
@@ -104,25 +135,36 @@ function DashboardLayout({
         </nav>
       </aside>
 
-      <div className="flex flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-3">
-          <div className="text-sm text-slate-600">
-            Masuk sebagai <strong className="text-slate-900">{user.full_name}</strong>{" "}
-            <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold uppercase text-slate-700">
-              {user.role}
-            </span>
+      <div className="flex flex-1 flex-col min-w-0">
+        <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-label="Buka navigasi"
+              onClick={() => setMobileMenuOpen(true)}
+              className="cursor-pointer rounded-lg border border-slate-200 p-2 text-slate-700 hover:bg-slate-100 md:hidden"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <div className="text-sm text-slate-600">
+              Masuk sebagai <strong className="text-slate-900">{user.full_name}</strong>{" "}
+              <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold uppercase text-slate-700">
+                {user.role}
+              </span>
+            </div>
           </div>
 
           <button
+            type="button"
             onClick={onLogout}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+            className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
           >
             <LogOut className="h-3.5 w-3.5" />
             Keluar
           </button>
         </header>
 
-        <main className="flex-1 p-6">{children}</main>
+        <main className="flex-1 p-4 sm:p-6">{children}</main>
       </div>
     </div>
   );
@@ -200,6 +242,16 @@ export default function App() {
             }
           />
           <Route
+            path="/karyawan/laporan-kerja"
+            element={
+              user.role === "karyawan" ? (
+                <LaporanKerjaPage />
+              ) : (
+                <Navigate to={defaultHome} replace />
+              )
+            }
+          />
+          <Route
             path="/karyawan/ajukan-cuti"
             element={<PlaceholderScreen code="W3" title="Ajukan Cuti" />}
           />
@@ -218,6 +270,16 @@ export default function App() {
             element={
               user.role === "direktur" ? (
                 <PersetujuanPage />
+              ) : (
+                <Navigate to={defaultHome} replace />
+              )
+            }
+          />
+          <Route
+            path="/direktur/laporan-tim"
+            element={
+              user.role === "direktur" ? (
+                <LaporanTimPage />
               ) : (
                 <Navigate to={defaultHome} replace />
               )

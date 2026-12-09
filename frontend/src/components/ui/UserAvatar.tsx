@@ -29,7 +29,7 @@ export function UserAvatar({
   return (
     <span
       aria-hidden="true"
-      className={`inline-flex shrink-0 select-none items-center justify-center rounded-full bg-[#C2410C] font-semibold uppercase tracking-wide text-white ${SIZE_CLASSES[size]} ${className}`.trim()}
+      className={`inline-flex shrink-0 select-none items-center justify-center rounded-full bg-[#ff6410] font-extrabold uppercase tracking-wide text-[#17110c] ${SIZE_CLASSES[size]} ${className}`.trim()}
     >
       {initials}
     </span>

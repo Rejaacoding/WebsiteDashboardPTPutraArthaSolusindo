@@ -9,12 +9,12 @@ export type StatusTone =
   | "accent";
 
 const TONE_CLASSES: Record<StatusTone, string> = {
-  success: "bg-emerald-50 text-emerald-800 border border-emerald-200",
-  warning: "bg-amber-50 text-amber-800 border border-amber-200",
-  danger: "bg-red-50 text-red-800 border border-red-200",
-  info: "bg-blue-50 text-blue-800 border border-blue-200",
-  accent: "bg-orange-50 text-orange-800 border border-orange-200",
-  neutral: "bg-[#F5F1EC] text-[#57534E] border border-[#E7E0D8]",
+  success: "bg-[#d6f3e0] text-[#0d5a2c]",
+  warning: "bg-[#ffe8bd] text-[#6a3800]",
+  danger: "bg-[#fddede] text-[#9a1b1b]",
+  info: "bg-[#dbeafe] text-[#1e40af]",
+  accent: "bg-[#ff6410] text-[#17110c]",
+  neutral: "bg-[#ffe6d2] text-[#17110c]",
 };
 
 export function StatusPill({
@@ -28,7 +28,7 @@ export function StatusPill({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium leading-5 ${TONE_CLASSES[tone]} ${className}`.trim()}
+      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold leading-none ${TONE_CLASSES[tone]} ${className}`.trim()}
     >
       {children}
     </span>

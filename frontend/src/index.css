@@ -3,42 +3,63 @@
 @tailwind utilities;
 
 :root {
-  --bg-canvas: #FAF8F6;
-  --bg-surface: #FFFFFF;
-  --bg-subtle: #F5F1EC;
-  --border-subtle: #E7E0D8;
-  --border-input: #D6CCC2;
-  --text-primary: #1C1917;
-  --text-secondary: #57534E;
-  --text-muted: #78716C;
-  --accent-primary: #C2410C;
-  --accent-primary-hover: #9A3412;
-  --accent-vibrant: #F97316;
-  --accent-soft: #FFF7ED;
+  --bg: #fff7f0;
+  --card: #ffffff;
+  --field: #fffaf5;
+  --soft: #ffe6d2;
+  --line: #efd9c6;
+  --sb1: #ffe3cb;
+  --sb2: #ffbf8c;
+  --text: #17110c;
+  --muted: #5a4a3e;
+  --placeholder: #7a6657;
+  --pr: #ff6410;
+  --pr-hover: #e55508;
+  --pr-text: #b93c00;
+  --ok-btn: #1a7a42;
+  --ok-btn-hover: #146335;
+  --badge: #c0261b;
+  --ctrl-border: #9c8068;
+  --ok: #d6f3e0;
+  --okt: #0d5a2c;
+  --warn: #ffe8bd;
+  --wat: #6a3800;
+  --err: #fddede;
+  --nt: #9a1b1b;
+  --info: #dbeafe;
+  --infot: #1e40af;
+  --c-instalasi: #c2410c;
+  --c-survey: #3b82f6;
+  --c-rapat: #ef4444;
+  --c-review: #8b5cf6;
+  --pending: #a36f00;
+  --out-month: #7a6657;
 }
 
 @layer base {
   html,
   body {
-    background-color: var(--bg-canvas);
-    color: var(--text-primary);
-    font-family:
-      "Inter",
-      "Plus Jakarta Sans",
-      ui-sans-serif,
-      system-ui,
-      -apple-system,
-      BlinkMacSystemFont,
-      "Segoe UI",
-      Roboto,
-      sans-serif;
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.45;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--placeholder);
+    opacity: 1;
   }
 
   button:not(:disabled),
   a[href],
   select:not(:disabled),
+  summary,
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"],
   input[type="checkbox"]:not(:disabled),
   input[type="radio"]:not(:disabled),
   label[for] {
@@ -54,8 +75,146 @@
   }
 
   :focus-visible {
-    outline: 2px solid #EA580C;
+    outline: 3px solid #17110c;
     outline-offset: 2px;
+  }
+
+  input[type="checkbox"].pas-check {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    border: 2px solid var(--ctrl-border);
+    background-color: var(--card);
+    display: inline-grid;
+    place-content: center;
+    flex-shrink: 0;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+
+  input[type="checkbox"].pas-check::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    transform: scale(0);
+    transition: transform 0.12s ease-in-out;
+    box-shadow: inset 1em 1em #17110c;
+    clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+  }
+
+  input[type="checkbox"].pas-check:checked {
+    background-color: var(--pr);
+    border-color: #17110c;
+  }
+
+  input[type="checkbox"].pas-check:checked::before {
+    transform: scale(1);
+  }
+
+  input[type="radio"].pas-radio {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 9999px;
+    border: 2px solid var(--ctrl-border);
+    background-color: var(--card);
+    display: inline-grid;
+    place-content: center;
+    flex-shrink: 0;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+
+  input[type="radio"].pas-radio::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+    background-color: #17110c;
+    transform: scale(0);
+    transition: transform 0.12s ease-in-out;
+  }
+
+  input[type="radio"].pas-radio:checked {
+    background-color: var(--pr);
+    border-color: #17110c;
+  }
+
+  input[type="radio"].pas-radio:checked::before {
+    transform: scale(1);
+  }
+}
+
+.pas-event-chip {
+  background-color: color-mix(in srgb, var(--event-color, var(--muted)) 30%, #ffffff);
+  border-left: 4px solid var(--event-color, var(--muted));
+  color: #17110c;
+}
+
+.pas-sidebar-fox {
+  animation: pas-float 14s ease-in-out infinite;
+}
+
+.pas-badge-ping {
+  animation: pas-badge-ping 2s ease-out 3;
+}
+
+.pas-stagger-in {
+  animation: pas-up 0.45s both;
+}
+
+.pas-bar-grow {
+  transform-origin: left;
+  animation: pas-grow 0.8s 0.2s both;
+}
+
+@keyframes pas-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pas-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes pas-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes pas-float {
+  50% {
+    transform: translateY(-18px) rotate(6deg);
+  }
+}
+
+@keyframes pas-badge-ping {
+  0% {
+    box-shadow: 0 0 0 0 rgba(192, 38, 27, 0.5);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(192, 38, 27, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(192, 38, 27, 0);
   }
 }
 
@@ -63,9 +222,12 @@
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    animation: none !important;
+    transition: none !important;
     scroll-behavior: auto !important;
+  }
+
+  .pas-sidebar-fox {
+    display: none !important;
   }
 }

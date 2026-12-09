@@ -1,7 +1,6 @@
 ﻿import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  AlertCircle,
   ArrowRight,
   Calendar,
   Check,
@@ -10,10 +9,19 @@ import {
   MapPin,
   Receipt,
   RefreshCw,
+  Search,
+  ShieldCheck,
   X,
 } from "lucide-react";
 import { AppModal } from "../../components/ui/AppModal";
-import { StatusPill } from "../../components/ui/StatusPill";
+import { MascotSprite } from "../../components/ui/MascotSprite";
+import { PageHeader } from "../../components/ui/PageHeader";
+import {
+  EmptyStateCard,
+  ErrorAlert,
+  LoadingCardSkeleton,
+} from "../../components/ui/StateBlocks";
+import { StatusPill, type StatusTone } from "../../components/ui/StatusPill";
 import { UserAvatar } from "../../components/ui/UserAvatar";
 import { apiRequest } from "../../lib/api";
 import { formatDateTimeWIB } from "../../lib/date";
@@ -21,6 +29,8 @@ import { formatRupiah } from "../../lib/format";
 import type { ExpenseClaimItem, WorkScheduleItem } from "../../types/api";
 
 type QueueFilter = "actionable" | "all" | "schedule" | "claim";
+
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
 
 type UnifiedQueueItem =
   | {
@@ -50,7 +60,7 @@ type UnifiedQueueItem =
 
 function getScheduleStatusMeta(status: WorkScheduleItem["status"]): {
   label: string;
-  tone: "warning" | "success" | "danger" | "info" | "neutral" | "accent";
+  tone: StatusTone;
 } {
   switch (status) {
     case "pending":
@@ -58,7 +68,7 @@ function getScheduleStatusMeta(status: WorkScheduleItem["status"]): {
     case "approved":
       return { label: "Disetujui", tone: "success" };
     case "completed":
-      return { label: "Selesai", tone: "success" };
+      return { label: "Selesai", tone: "accent" };
     case "rejected":
       return { label: "Ditolak", tone: "danger" };
     default:
@@ -68,7 +78,7 @@ function getScheduleStatusMeta(status: WorkScheduleItem["status"]): {
 
 function getClaimStatusMeta(status: ExpenseClaimItem["status"]): {
   label: string;
-  tone: "warning" | "success" | "danger" | "info" | "neutral" | "accent";
+  tone: StatusTone;
 } {
   switch (status) {
     case "pending":
@@ -82,11 +92,16 @@ function getClaimStatusMeta(status: ExpenseClaimItem["status"]): {
   }
 }
 
-function isSameMonth(isoString: string | null | undefined, now: Date): boolean {
+function isSameWibMonth(isoString: string | null | undefined): boolean {
   if (!isoString) return false;
   const d = new Date(isoString);
   if (Number.isNaN(d.getTime())) return false;
-  return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+  const itemWib = new Date(d.getTime() + WIB_OFFSET_MS);
+  const nowWib = new Date(Date.now() + WIB_OFFSET_MS);
+  return (
+    itemWib.getUTCFullYear() === nowWib.getUTCFullYear() &&
+    itemWib.getUTCMonth() === nowWib.getUTCMonth()
+  );
 }
 
 export function PersetujuanPage() {
@@ -99,12 +114,13 @@ export function PersetujuanPage() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [filter, setFilter] = useState<QueueFilter>("actionable");
+  const [searchQuery, setSearchQuery] = useState("");
 
-  // Modal rincian pengajuan (Mockup Hal. 9)
   const [detailItem, setDetailItem] = useState<UnifiedQueueItem | null>(null);
 
-  // Modal penolakan jadwal wajib mengisi alasan
-  const [rejectTarget, setRejectTarget] = useState<WorkScheduleItem | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<WorkScheduleItem | null>(
+    null
+  );
   const [rejectionNote, setRejectionNote] = useState("");
   const [rejectFormError, setRejectFormError] = useState<string | null>(null);
 
@@ -132,14 +148,13 @@ export function PersetujuanPage() {
   }, [loadQueue]);
 
   const kpi = useMemo(() => {
-    const now = new Date();
     const pendingSchedules = schedules.filter((s) => s.status === "pending");
     const pendingClaims = claims.filter((c) => c.status === "pending");
     const approvedUnpaidClaims = claims.filter((c) => c.status === "approved");
     const claimedThisMonth = claims.filter(
       (c) =>
         c.status === "claimed" &&
-        isSameMonth(c.transfer_at || c.reviewed_at || c.created_at, now)
+        isSameWibMonth(c.transfer_at || c.reviewed_at || c.created_at)
     );
 
     const approvedUnpaidTotal = approvedUnpaidClaims.reduce(
@@ -184,7 +199,9 @@ export function PersetujuanPage() {
       employeeRole: item.submitter?.jabatan || "Tim Lapangan",
       title: `${item.claim_number}${item.schedule?.title ? ` · ${item.schedule.title}` : ""}`,
       subtitle: `${item.items?.length || 0} item biaya${
-        item.schedule?.client_location ? ` · ${item.schedule.client_location}` : ""
+        item.schedule?.client_location
+          ? ` · ${item.schedule.client_location}`
+          : ""
       }`,
       status: item.status,
       nominal:
@@ -209,28 +226,59 @@ export function PersetujuanPage() {
     });
   }, [schedules, claims]);
 
+  const tabCounts = useMemo(() => {
+    const actionable = unifiedItems.filter(
+      (item) =>
+        item.status === "pending" ||
+        (item.kind === "claim" && item.status === "approved")
+    ).length;
+    const schedule = unifiedItems.filter(
+      (item) => item.kind === "schedule"
+    ).length;
+    const claim = unifiedItems.filter((item) => item.kind === "claim").length;
+    return {
+      actionable,
+      all: unifiedItems.length,
+      schedule,
+      claim,
+    };
+  }, [unifiedItems]);
+
   const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return unifiedItems.filter((item) => {
       if (filter === "actionable") {
-        return (
+        const isActionable =
           item.status === "pending" ||
-          (item.kind === "claim" && item.status === "approved")
-        );
+          (item.kind === "claim" && item.status === "approved");
+        if (!isActionable) return false;
+      } else if (filter === "schedule" && item.kind !== "schedule") {
+        return false;
+      } else if (filter === "claim" && item.kind !== "claim") {
+        return false;
       }
-      if (filter === "schedule") return item.kind === "schedule";
-      if (filter === "claim") return item.kind === "claim";
-      return true;
+
+      if (!q) return true;
+      return (
+        item.employeeName.toLowerCase().includes(q) ||
+        item.employeeRole.toLowerCase().includes(q) ||
+        item.title.toLowerCase().includes(q) ||
+        item.subtitle.toLowerCase().includes(q)
+      );
     });
-  }, [unifiedItems, filter]);
+  }, [unifiedItems, filter, searchQuery]);
 
   async function handleApproveSchedule(schedule: WorkScheduleItem) {
     setProcessingId(schedule.id);
     setErrorMessage(null);
     setSuccessMessage(null);
     try {
-      await apiRequest(`/api/schedules/${schedule.id}/approve`, { method: "PATCH" });
+      await apiRequest(`/api/schedules/${schedule.id}/approve`, {
+        method: "PATCH",
+      });
       setSuccessMessage(`Jadwal "${schedule.title}" berhasil disetujui.`);
       setDetailItem(null);
+      window.dispatchEvent(new Event("pas:data-updated"));
       await loadQueue();
     } catch (err) {
       setErrorMessage(
@@ -250,7 +298,7 @@ export function PersetujuanPage() {
   async function handleConfirmReject() {
     if (!rejectTarget) return;
     if (!rejectionNote.trim()) {
-      setRejectFormError("Alasan penolakan wajib diisi.");
+      setRejectFormError("Alasan penolakan wajib diisi sebelum mengirim.");
       return;
     }
 
@@ -268,6 +316,7 @@ export function PersetujuanPage() {
       setRejectTarget(null);
       setRejectionNote("");
       setDetailItem(null);
+      window.dispatchEvent(new Event("pas:data-updated"));
       await loadQueue();
     } catch (err) {
       setRejectFormError(
@@ -278,308 +327,342 @@ export function PersetujuanPage() {
     }
   }
 
-  return (
-    <div className="space-y-6 pb-8">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#1C1917]">
-            Persetujuan
-          </h1>
-          <p className="mt-1 text-sm text-[#57534E]">
-            Tinjau antrean jadwal kerja dan klaim biaya tim secara terpadu.
-          </p>
-        </div>
+  const tabs: Array<{ key: QueueFilter; label: string; count: number }> = [
+    { key: "actionable", label: "Perlu tindakan", count: tabCounts.actionable },
+    { key: "all", label: "Semua", count: tabCounts.all },
+    { key: "schedule", label: "Jadwal", count: tabCounts.schedule },
+    { key: "claim", label: "Klaim", count: tabCounts.claim },
+  ];
 
-        <div className="flex items-center gap-3">
+  return (
+    <div className="space-y-5 pb-8">
+      <PageHeader
+        title="Persetujuan"
+        subtitle="Tinjau antrean jadwal kerja dan klaim biaya tim"
+        mascot="m24"
+        actions={
           <button
             type="button"
             onClick={() => void loadQueue()}
             disabled={loading}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#E7E0D8] bg-white px-3.5 py-2 text-xs font-semibold text-[#1C1917] transition hover:bg-[#F5F1EC] disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft disabled:opacity-50"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
-            Muat ulang
+            <RefreshCw
+              className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            <span>Muat ulang</span>
           </button>
-          <img
-            src="/mascots/persetujuan.png"
-            alt="Maskot PT Putra Artha Solusindo"
-            width={64}
-            height={64}
-            className="hidden h-16 w-16 shrink-0 object-contain sm:block"
-          />
-        </div>
-      </div>
+        }
+      />
 
-      {/* Feedback banners */}
       {errorMessage && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C]"
-        >
-          <span className="flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {errorMessage}
-          </span>
-          <button
-            type="button"
-            onClick={() => void loadQueue()}
-            className="cursor-pointer rounded-md border border-[#FECACA] bg-white px-2.5 py-1 text-xs font-semibold text-[#B91C1C] hover:bg-[#FEF2F2]"
-          >
-            Coba lagi
-          </button>
-        </div>
+        <ErrorAlert message={errorMessage} onRetry={() => void loadQueue()} />
       )}
 
       {successMessage && (
         <div
           role="status"
-          className="rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-sm font-medium text-[#047857]"
+          className="rounded-[14px] border border-okt/20 bg-ok px-4 py-3 text-sm font-semibold text-okt"
         >
           {successMessage}
         </div>
       )}
 
-      {/* 3 KPI Cards (compact p-4) */}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        <div className="rounded-xl border border-[#E7E0D8] bg-white p-4">
-          <p className="text-[11px] font-semibold tracking-wider text-[#78716C] uppercase">
+      <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
+        <div className="pas-stagger-in rounded-[18px] border border-line bg-card p-4">
+          <p className="text-[11px] font-bold tracking-[0.05em] text-muted uppercase">
             MENUNGGU PERSETUJUAN
           </p>
-          <p className="mt-1.5 text-2xl font-bold text-[#1C1917]">
+          <p className="mt-1.5 text-[28px] font-extrabold leading-tight text-ink">
             {loading ? "-" : kpi.pendingTotal}
           </p>
-          <p className="mt-1 text-xs text-[#57534E]">
+          <p className="mt-1 text-xs text-muted">
             {kpi.pendingSchedulesCount} jadwal · {kpi.pendingClaimsCount} klaim
           </p>
         </div>
 
-        <div className="rounded-xl border border-[#E7E0D8] bg-white p-4">
-          <p className="text-[11px] font-semibold tracking-wider text-[#78716C] uppercase">
+        <div
+          className="pas-stagger-in rounded-[18px] border border-line bg-card p-4"
+          style={{ animationDelay: "0.08s" }}
+        >
+          <p className="text-[11px] font-bold tracking-[0.05em] text-muted uppercase">
             DISETUJUI, BELUM TRANSFER
           </p>
-          <p className="mt-1.5 text-2xl font-bold text-[#C2410C]">
+          <p className="mt-1.5 text-[28px] font-extrabold leading-tight text-pr-text">
             {loading ? "-" : kpi.approvedUnpaidCount}
           </p>
-          <p className="mt-1 text-xs text-[#57534E]">
+          <p className="mt-1 text-xs text-muted">
             Total {formatRupiah(kpi.approvedUnpaidTotal)} siap dicairkan
           </p>
         </div>
 
-        <div className="rounded-xl border border-[#E7E0D8] bg-white p-4">
-          <p className="text-[11px] font-semibold tracking-wider text-[#78716C] uppercase">
+        <div
+          className="pas-stagger-in rounded-[18px] border border-line bg-card p-4"
+          style={{ animationDelay: "0.16s" }}
+        >
+          <p className="text-[11px] font-bold tracking-[0.05em] text-muted uppercase">
             KLAIM SELESAI BULAN INI
           </p>
-          <p className="mt-1.5 text-2xl font-bold text-[#047857]">
+          <p className="mt-1.5 text-[28px] font-extrabold leading-tight text-okt">
             {loading ? "-" : kpi.claimedThisMonthCount}
           </p>
-          <p className="mt-1 text-xs text-[#57534E]">
+          <p className="mt-1 text-xs text-muted">
             Total {formatRupiah(kpi.claimedThisMonthTotal)} telah ditransfer
           </p>
         </div>
       </div>
 
-      {/* Unified Approval Queue */}
-      <div className="rounded-xl border border-[#E7E0D8] bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E7E0D8] px-4 py-3">
+      <section className="rounded-[18px] border border-line bg-card">
+        <div className="flex flex-col gap-3 border-b border-line px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <h2 className="text-sm font-bold text-[#1C1917]">Daftar pengajuan</h2>
-            <p className="text-xs text-[#78716C]">
+            <h2 className="text-[16px] font-extrabold text-ink">
+              Daftar pengajuan
+            </h2>
+            <p className="text-xs text-muted">
               Menampilkan {filteredItems.length} pengajuan jadwal dan klaim biaya.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Filter daftar pengajuan">
-            {(
-              [
-                { key: "actionable", label: "Perlu tindakan" },
-                { key: "all", label: "Semua" },
-                { key: "schedule", label: "Jadwal" },
-                { key: "claim", label: "Klaim" },
-              ] as const
-            ).map((tab) => {
-              const active = filter === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setFilter(tab.key)}
-                  className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                    active
-                      ? "bg-[#C2410C] text-white"
-                      : "border border-[#E7E0D8] bg-[#FAF8F6] text-[#57534E] hover:bg-[#F5F1EC] hover:text-[#1C1917]"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+            <div
+              role="tablist"
+              aria-label="Filter daftar pengajuan"
+              className="flex flex-wrap gap-1 rounded-[12px] bg-soft p-1"
+            >
+              {tabs.map((tab) => {
+                const active = filter === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    id={`persetujuan-tab-${tab.key}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    aria-controls="persetujuan-tabpanel"
+                    onClick={() => setFilter(tab.key)}
+                    className={`min-h-[38px] rounded-[9px] px-3 py-1.5 text-xs font-bold transition-colors ${
+                      active ? "bg-pr text-ink" : "text-muted hover:text-ink"
+                    }`}
+                  >
+                    {tab.label}{" "}
+                    <span className="ml-1 inline-flex min-w-[18px] justify-center rounded-full bg-card/80 px-1.5 py-0.5 text-[10px] font-extrabold text-ink">
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="relative min-w-0 sm:w-[250px]">
+              <label htmlFor="persetujuan-search" className="sr-only">
+                Cari karyawan atau pengajuan
+              </label>
+              <Search
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+                aria-hidden="true"
+              />
+              <input
+                id="persetujuan-search"
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari karyawan atau pengajuan"
+                className="min-h-[44px] w-full rounded-[12px] border border-line bg-field pl-10 pr-3.5 text-xs font-semibold text-ink transition-colors focus:border-pr focus:outline-none"
+              />
+            </div>
           </div>
         </div>
 
-        {loading ? (
-          <div className="space-y-2.5 p-4">
-            {[1, 2, 3].map((idx) => (
-              <div
-                key={idx}
-                className="h-12 animate-pulse rounded-lg border border-[#E7E0D8] bg-[#FAF8F6]"
+        <div
+          id="persetujuan-tabpanel"
+          role="tabpanel"
+          aria-labelledby={`persetujuan-tab-${filter}`}
+        >
+          {loading ? (
+            <div className="p-5">
+              <LoadingCardSkeleton
+                rows={4}
+                label="Memuat antrean persetujuan..."
+                className="border-0 p-0"
               />
-            ))}
-          </div>
-        ) : filteredItems.length === 0 ? (
-          <div className="px-6 py-10 text-center">
-            <p className="text-sm font-semibold text-[#1C1917]">
-              Tidak ada pengajuan untuk filter ini.
-            </p>
-            <p className="mt-1 text-xs text-[#78716C]">
-              Semua antrean persetujuan jadwal dan klaim terbaru sudah diproses.
-            </p>
-          </div>
-        ) : (
-          <div className="divide-y divide-[#E7E0D8]">
-            {filteredItems.map((entry) => {
-              const statusMeta =
-                entry.kind === "schedule"
-                  ? getScheduleStatusMeta(entry.status)
-                  : getClaimStatusMeta(entry.status);
-              const isBusy =
-                entry.kind === "schedule" && processingId === entry.schedule.id;
-
-              return (
-                <div
-                  key={entry.id}
-                  className="flex flex-col gap-2.5 px-4 py-3 transition hover:bg-[#FAF8F6] lg:flex-row lg:items-center lg:gap-3"
-                >
-                  {/* Col 1: Type Badge */}
-                  <div className="flex items-center justify-between gap-2 lg:w-22 lg:shrink-0">
-                    <span
-                      className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-bold tracking-wide uppercase ${
-                        entry.kind === "schedule"
-                          ? "border border-[#FED7AA] bg-[#FFF7ED] text-[#9A3412]"
-                          : "border border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]"
-                      }`}
-                    >
-                      {entry.kind === "schedule" ? (
-                        <Calendar className="h-3 w-3" aria-hidden="true" />
-                      ) : (
-                        <Receipt className="h-3 w-3" aria-hidden="true" />
-                      )}
-                      {entry.kind === "schedule" ? "JADWAL" : "KLAIM"}
-                    </span>
-                    <div className="lg:hidden">
-                      <StatusPill tone={statusMeta.tone}>{statusMeta.label}</StatusPill>
-                    </div>
-                  </div>
-
-                  {/* Col 2: Avatar + Nama */}
-                  <div className="flex items-center gap-2 lg:w-44 lg:shrink-0">
-                    <UserAvatar name={entry.employeeName} size="sm" className="shrink-0" />
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-[#1C1917]">
-                        {entry.employeeName}
-                      </p>
-                      <p className="truncate text-[11px] text-[#78716C]">
-                        {entry.employeeRole}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Col 3: Judul pekerjaan & tanggal/lokasi */}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-semibold text-[#1C1917]">
-                      {entry.title}
-                    </p>
-                    <p className="truncate text-[11px] text-[#57534E]">
-                      {entry.subtitle}
-                    </p>
-                  </div>
-
-                  {/* Col 4: Nominal (ONLY render on KLAIM rows; omit completely on JADWAL rows) */}
-                  <div className="lg:w-28 lg:shrink-0 lg:text-right">
-                    {entry.kind === "claim" && (
-                      <span className="text-xs font-bold text-[#1C1917]">
-                        {formatRupiah(entry.nominal)}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Col 5: Status Pill (desktop) */}
-                  <div className="hidden lg:flex lg:w-26 lg:shrink-0 lg:justify-center">
-                    <StatusPill tone={statusMeta.tone}>{statusMeta.label}</StatusPill>
-                  </div>
-
-                  {/* Col 6: Actions */}
-                  <div className="flex flex-wrap items-center justify-end gap-1.5 lg:shrink-0">
+            </div>
+          ) : filteredItems.length === 0 ? (
+            <div className="p-5">
+              <EmptyStateCard
+                icon={<ShieldCheck className="h-5 w-5" aria-hidden="true" />}
+                title="Tidak ada pengajuan untuk filter ini"
+                description={
+                  searchQuery.trim()
+                    ? "Coba ubah kata kunci pencarian atau pilih tab filter lain."
+                    : "Semua antrean persetujuan jadwal dan klaim terbaru sudah diproses."
+                }
+                action={
+                  searchQuery.trim() || filter !== "all" ? (
                     <button
                       type="button"
-                      onClick={() => setDetailItem(entry)}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E7E0D8] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1C1917] transition hover:bg-[#F5F1EC]"
+                      onClick={() => {
+                        setSearchQuery("");
+                        setFilter("all");
+                      }}
+                      className="inline-flex min-h-[44px] items-center justify-center rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft"
                     >
-                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                      Detail
+                      Tampilkan semua pengajuan
                     </button>
+                  ) : undefined
+                }
+                className="border-0 py-8"
+              />
+            </div>
+          ) : (
+            <div className="divide-y divide-line">
+              {filteredItems.map((entry) => {
+                const statusMeta =
+                  entry.kind === "schedule"
+                    ? getScheduleStatusMeta(entry.status)
+                    : getClaimStatusMeta(entry.status);
+                const isBusy =
+                  entry.kind === "schedule" &&
+                  processingId === entry.schedule.id;
 
-                    {entry.kind === "schedule" && entry.status === "pending" && (
-                      <>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => openRejectModal(entry.schedule)}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1.5 text-xs font-semibold text-[#B91C1C] transition hover:bg-[#FEE2E2] disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          <X className="h-3.5 w-3.5" aria-hidden="true" />
-                          Tolak
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleApproveSchedule(entry.schedule)}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#C2410C] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#9A3412] disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                          {isBusy ? "Proses..." : "Setujui"}
-                        </button>
-                      </>
-                    )}
+                return (
+                  <div
+                    key={entry.id}
+                    className="flex flex-col gap-3 px-5 py-3.5 transition-colors hover:bg-field lg:flex-row lg:items-center lg:gap-3.5"
+                  >
+                    <div className="flex items-center justify-between gap-2 lg:w-24 lg:shrink-0">
+                      <StatusPill
+                        tone={entry.kind === "schedule" ? "neutral" : "info"}
+                        className="gap-1.5 uppercase"
+                      >
+                        {entry.kind === "schedule" ? (
+                          <Calendar className="h-3 w-3" aria-hidden="true" />
+                        ) : (
+                          <Receipt className="h-3 w-3" aria-hidden="true" />
+                        )}
+                        {entry.kind === "schedule" ? "JADWAL" : "KLAIM"}
+                      </StatusPill>
+                      <div className="lg:hidden">
+                        <StatusPill tone={statusMeta.tone}>
+                          {statusMeta.label}
+                        </StatusPill>
+                      </div>
+                    </div>
 
-                    {entry.kind === "claim" && entry.status === "pending" && (
+                    <div className="flex items-center gap-2.5 lg:w-48 lg:shrink-0">
+                      <UserAvatar
+                        name={entry.employeeName}
+                        size="sm"
+                        className="shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-[13px] font-bold text-ink">
+                          {entry.employeeName}
+                        </p>
+                        <p className="truncate text-xs text-muted">
+                          {entry.employeeRole}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] font-bold text-ink">
+                        {entry.title}
+                      </p>
+                      <p className="truncate text-xs text-muted">
+                        {entry.subtitle}
+                      </p>
+                    </div>
+
+                    <div className="lg:w-32 lg:shrink-0 lg:text-right">
+                      {entry.kind === "claim" && (
+                        <span className="text-[13px] font-extrabold text-ink">
+                          {formatRupiah(entry.nominal)}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="hidden lg:flex lg:w-28 lg:shrink-0 lg:justify-center">
+                      <StatusPill tone={statusMeta.tone}>
+                        {statusMeta.label}
+                      </StatusPill>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-2 lg:shrink-0">
                       <button
                         type="button"
-                        onClick={() =>
-                          navigate(`/direktur/klaim?claimId=${entry.claim.id}`)
-                        }
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#C2410C] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#9A3412]"
+                        onClick={() => setDetailItem(entry)}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
                       >
-                        Tinjau
-                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Eye className="h-4 w-4" aria-hidden="true" />
+                        <span>Detail</span>
                       </button>
-                    )}
 
-                    {entry.kind === "claim" && entry.status === "approved" && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          navigate(
-                            `/direktur/klaim?claimId=${entry.claim.id}&action=transfer`
-                          )
-                        }
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#C2410C] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#9A3412]"
-                      >
-                        Transfer
-                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    )}
+                      {entry.kind === "schedule" &&
+                        entry.status === "pending" && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => openRejectModal(entry.schedule)}
+                              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] bg-err px-3.5 py-2 text-xs font-bold text-nt transition-colors hover:bg-[#fbd0d0] disabled:opacity-50"
+                            >
+                              <X className="h-4 w-4" aria-hidden="true" />
+                              <span>Tolak</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                void handleApproveSchedule(entry.schedule)
+                              }
+                              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] bg-pr px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-pr-hover disabled:opacity-50"
+                            >
+                              <Check className="h-4 w-4" aria-hidden="true" />
+                              <span>{isBusy ? "Proses..." : "Setujui"}</span>
+                            </button>
+                          </>
+                        )}
+
+                      {entry.kind === "claim" && entry.status === "pending" && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            navigate(
+                              `/direktur/klaim?claimId=${encodeURIComponent(entry.claim.id)}`
+                            )
+                          }
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] bg-pr px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-pr-hover"
+                        >
+                          <span>Tinjau</span>
+                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      )}
+
+                      {entry.kind === "claim" &&
+                        entry.status === "approved" && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              navigate(
+                                `/direktur/klaim?claimId=${encodeURIComponent(entry.claim.id)}&action=transfer`
+                              )
+                            }
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] bg-ok-btn px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-ok-btn-hover"
+                          >
+                            <span>Transfer</span>
+                            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        )}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </section>
 
-      {/* Detail Sheet Modal (Mockup Page 9) */}
       <AppModal
         open={Boolean(detailItem)}
         onClose={() => setDetailItem(null)}
@@ -595,92 +678,106 @@ export function PersetujuanPage() {
             ? `${detailItem.kind === "schedule" ? "Pengajuan Jadwal Kerja" : "Pengajuan Klaim Biaya"} · ${detailItem.employeeName}`
             : undefined
         }
-        maxWidthClass="max-w-xl"
+        maxWidthClass="max-w-[520px]"
       >
         {detailItem && detailItem.kind === "schedule" && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E7E0D8] bg-[#FAF8F6] px-4 py-3">
-              <div className="flex items-center gap-2.5">
-                <UserAvatar name={detailItem.employeeName} size="sm" />
-                <div>
-                  <p className="text-sm font-semibold text-[#1C1917]">
+            <div className="flex items-center justify-between gap-3 rounded-[14px] border border-line bg-field px-4 py-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <UserAvatar name={detailItem.employeeName} size="md" />
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusPill tone="neutral" className="uppercase">
+                      JADWAL
+                    </StatusPill>
+                    <StatusPill
+                      tone={
+                        getScheduleStatusMeta(detailItem.schedule.status).tone
+                      }
+                    >
+                      {getScheduleStatusMeta(detailItem.schedule.status).label}
+                    </StatusPill>
+                  </div>
+                  <p className="mt-1 truncate text-sm font-bold text-ink">
                     {detailItem.employeeName}
                   </p>
-                  <p className="text-xs text-[#78716C]">{detailItem.employeeRole}</p>
+                  <p className="truncate text-xs text-muted">
+                    {detailItem.employeeRole}
+                  </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2.5">
-                <StatusPill tone={getScheduleStatusMeta(detailItem.schedule.status).tone}>
-                  {getScheduleStatusMeta(detailItem.schedule.status).label}
-                </StatusPill>
-                <img
-                  src="/mascots/persetujuan-detail.png"
-                  alt="Maskot PT Putra Artha Solusindo"
-                  width={56}
-                  height={56}
-                  className="h-14 w-14 shrink-0 object-contain"
-                />
-              </div>
+
+              <MascotSprite frame="m0" size="sm" />
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="rounded-lg border border-[#E7E0D8] bg-white p-3">
-                <p className="text-[11px] font-semibold text-[#78716C] uppercase">
-                  Kategori
-                </p>
-                <p className="mt-1 text-sm font-semibold text-[#1C1917]">
+            <div className="rounded-[14px] border border-line bg-field px-4 py-3 text-xs text-ink">
+              <span className="font-bold">Status:</span>{" "}
+              {getScheduleStatusMeta(detailItem.schedule.status).label}
+            </div>
+
+            <div className="divide-y divide-line rounded-[14px] border border-line bg-card px-4 text-xs">
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <span className="text-muted">Pemohon</span>
+                <span className="font-bold text-ink">
+                  {detailItem.employeeName}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <span className="text-muted">Kategori</span>
+                <span className="font-bold text-ink">
                   {detailItem.schedule.category}
-                </p>
+                </span>
               </div>
-              <div className="rounded-lg border border-[#E7E0D8] bg-white p-3">
-                <p className="text-[11px] font-semibold text-[#78716C] uppercase">
-                  Lokasi Klien
-                </p>
-                <p className="mt-1 flex items-center gap-1.5 text-sm font-medium text-[#1C1917]">
-                  <MapPin className="h-3.5 w-3.5 shrink-0 text-[#C2410C]" aria-hidden="true" />
+              <div className="flex items-start justify-between gap-3 py-2.5">
+                <span className="text-muted">Lokasi Klien</span>
+                <span className="inline-flex items-center gap-1.5 text-right font-bold text-ink">
+                  <MapPin
+                    className="h-3.5 w-3.5 shrink-0 text-pr-text"
+                    aria-hidden="true"
+                  />
                   {detailItem.schedule.client_location}
-                </p>
+                </span>
               </div>
-            </div>
-
-            <div className="rounded-lg border border-[#E7E0D8] bg-white p-3">
-              <p className="text-[11px] font-semibold text-[#78716C] uppercase">
-                Rencana Waktu
-              </p>
-              <p className="mt-1 flex items-center gap-1.5 text-sm text-[#1C1917]">
-                <Clock className="h-3.5 w-3.5 shrink-0 text-[#78716C]" aria-hidden="true" />
-                {formatDateTimeWIB(detailItem.schedule.planned_start)} s/d{" "}
-                {formatDateTimeWIB(detailItem.schedule.planned_end)}
-              </p>
+              <div className="flex items-start justify-between gap-3 py-2.5">
+                <span className="text-muted">Rencana Waktu</span>
+                <span className="inline-flex items-center gap-1.5 text-right font-bold text-ink">
+                  <Clock
+                    className="h-3.5 w-3.5 shrink-0 text-muted"
+                    aria-hidden="true"
+                  />
+                  {formatDateTimeWIB(detailItem.schedule.planned_start)} sampai{" "}
+                  {formatDateTimeWIB(detailItem.schedule.planned_end)}
+                </span>
+              </div>
             </div>
 
             {detailItem.schedule.description && (
-              <div className="rounded-lg border border-[#E7E0D8] bg-[#FAF8F6] p-3.5">
-                <p className="text-[11px] font-semibold text-[#78716C] uppercase">
+              <div className="rounded-[14px] border border-line bg-field p-3.5">
+                <p className="text-[11px] font-bold tracking-[0.05em] text-muted uppercase">
                   Deskripsi Tugas
                 </p>
-                <p className="mt-1 text-sm text-[#57534E]">
+                <p className="mt-1 text-sm text-ink">
                   {detailItem.schedule.description}
                 </p>
               </div>
             )}
 
             {detailItem.schedule.rejection_note && (
-              <div className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3.5">
-                <p className="text-[11px] font-semibold text-[#B91C1C] uppercase">
+              <div className="rounded-[14px] border border-nt/20 bg-err p-3.5">
+                <p className="text-[11px] font-bold tracking-[0.05em] text-nt uppercase">
                   Alasan Penolakan
                 </p>
-                <p className="mt-1 text-sm text-[#B91C1C]">
+                <p className="mt-1 text-sm font-medium text-nt">
                   {detailItem.schedule.rejection_note}
                 </p>
               </div>
             )}
 
-            <div className="flex flex-wrap justify-end gap-2 border-t border-[#E7E0D8] pt-4">
+            <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
               <button
                 type="button"
                 onClick={() => setDetailItem(null)}
-                className="cursor-pointer rounded-lg border border-[#E7E0D8] bg-white px-4 py-2 text-xs font-semibold text-[#1C1917] hover:bg-[#F5F1EC]"
+                className="min-h-[44px] rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft"
               >
                 Tutup
               </button>
@@ -690,15 +787,17 @@ export function PersetujuanPage() {
                     type="button"
                     disabled={processingId === detailItem.schedule.id}
                     onClick={() => openRejectModal(detailItem.schedule)}
-                    className="cursor-pointer rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-4 py-2 text-xs font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] disabled:opacity-50"
+                    className="min-h-[44px] rounded-[12px] bg-err px-4 py-2 text-xs font-bold text-nt hover:bg-[#fbd0d0] disabled:opacity-50"
                   >
                     Tolak
                   </button>
                   <button
                     type="button"
                     disabled={processingId === detailItem.schedule.id}
-                    onClick={() => void handleApproveSchedule(detailItem.schedule)}
-                    className="cursor-pointer rounded-lg bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#9A3412] disabled:opacity-50"
+                    onClick={() =>
+                      void handleApproveSchedule(detailItem.schedule)
+                    }
+                    className="min-h-[44px] rounded-[12px] bg-pr px-4 py-2 text-xs font-bold text-ink hover:bg-pr-hover disabled:opacity-50"
                   >
                     {processingId === detailItem.schedule.id
                       ? "Memproses..."
@@ -712,90 +811,92 @@ export function PersetujuanPage() {
 
         {detailItem && detailItem.kind === "claim" && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E7E0D8] bg-[#FAF8F6] px-4 py-3">
-              <div className="flex items-center gap-2.5">
-                <UserAvatar name={detailItem.employeeName} size="sm" />
-                <div>
-                  <p className="text-sm font-semibold text-[#1C1917]">
+            <div className="flex items-center justify-between gap-3 rounded-[14px] border border-line bg-field px-4 py-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <UserAvatar name={detailItem.employeeName} size="md" />
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusPill tone="info" className="uppercase">
+                      KLAIM
+                    </StatusPill>
+                    <StatusPill
+                      tone={getClaimStatusMeta(detailItem.claim.status).tone}
+                    >
+                      {getClaimStatusMeta(detailItem.claim.status).label}
+                    </StatusPill>
+                  </div>
+                  <p className="mt-1 truncate text-sm font-bold text-ink">
                     {detailItem.employeeName}
                   </p>
-                  <p className="text-xs text-[#78716C]">{detailItem.employeeRole}</p>
+                  <p className="truncate text-xs text-muted">
+                    {detailItem.employeeRole}
+                  </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2.5">
-                <StatusPill tone={getClaimStatusMeta(detailItem.claim.status).tone}>
-                  {getClaimStatusMeta(detailItem.claim.status).label}
-                </StatusPill>
-                <img
-                  src="/mascots/persetujuan-detail.png"
-                  alt="Maskot PT Putra Artha Solusindo"
-                  width={56}
-                  height={56}
-                  className="h-14 w-14 shrink-0 object-contain"
-                />
-              </div>
+
+              <MascotSprite frame="m0" size="sm" />
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="rounded-lg border border-[#E7E0D8] bg-white p-3">
-                <p className="text-[11px] font-semibold text-[#78716C] uppercase">
-                  Total Diajukan
-                </p>
-                <p className="mt-1 text-base font-bold text-[#1C1917]">
-                  {formatRupiah(detailItem.claim.total_submitted)}
-                </p>
-              </div>
-              <div className="rounded-lg border border-[#E7E0D8] bg-white p-3">
-                <p className="text-[11px] font-semibold text-[#78716C] uppercase">
-                  Total Disetujui
-                </p>
-                <p className="mt-1 text-base font-bold text-[#047857]">
-                  {formatRupiah(detailItem.claim.total_approved)}
-                </p>
-              </div>
+            <div className="rounded-[14px] border border-line bg-field px-4 py-3 text-xs text-ink">
+              <span className="font-bold">Status:</span>{" "}
+              {getClaimStatusMeta(detailItem.claim.status).label}
             </div>
 
-            {detailItem.claim.schedule && (
-              <div className="rounded-lg border border-[#E7E0D8] bg-white p-3">
-                <p className="text-[11px] font-semibold text-[#78716C] uppercase">
-                  Jadwal Terkait
-                </p>
-                <p className="mt-1 text-sm font-medium text-[#1C1917]">
-                  {detailItem.claim.schedule.title} ·{" "}
-                  {detailItem.claim.schedule.client_location}
-                </p>
+            <div className="divide-y divide-line rounded-[14px] border border-line bg-card px-4 text-xs">
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <span className="text-muted">Pemohon</span>
+                <span className="font-bold text-ink">
+                  {detailItem.employeeName}
+                </span>
               </div>
-            )}
-
-            <div className="rounded-lg border border-[#E7E0D8] bg-white">
-              <div className="border-b border-[#E7E0D8] bg-[#F5F1EC] px-3.5 py-2 text-[11px] font-semibold text-[#57534E] uppercase">
-                Rincian Item Biaya ({detailItem.claim.items?.length || 0})
-              </div>
-              <div className="divide-y divide-[#E7E0D8]">
-                {(detailItem.claim.items || []).map((row) => (
-                  <div
-                    key={row.id}
-                    className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
-                  >
-                    <div>
-                      <p className="font-semibold text-[#1C1917]">
-                        {row.category} · {row.description}
-                      </p>
-                      <p className="text-[#78716C]">{row.expense_date}</p>
-                    </div>
-                    <span className="font-semibold text-[#1C1917]">
-                      {formatRupiah(row.amount)}
-                    </span>
+              {detailItem.claim.schedule && (
+                <div className="flex items-start justify-between gap-3 py-2.5">
+                  <span className="text-muted">Pekerjaan</span>
+                  <span className="text-right font-bold text-ink">
+                    {detailItem.claim.schedule.title} ·{" "}
+                    {detailItem.claim.schedule.client_location}
+                  </span>
+                </div>
+              )}
+              {(detailItem.claim.items || []).map((row) => (
+                <div
+                  key={row.id}
+                  className="flex items-start justify-between gap-3 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="font-semibold text-ink">
+                      {row.description || row.category}
+                    </p>
+                    <p className="text-[11px] text-muted">
+                      {row.category} · {row.expense_date}
+                    </p>
                   </div>
-                ))}
+                  <span className="shrink-0 font-bold text-ink">
+                    {formatRupiah(row.amount)}
+                  </span>
+                </div>
+              ))}
+              <div className="flex items-center justify-between gap-3 py-2.5">
+                <span className="font-bold text-muted">Total Diajukan</span>
+                <span className="text-sm font-extrabold text-ink">
+                  {formatRupiah(detailItem.claim.total_submitted)}
+                </span>
               </div>
+              {detailItem.claim.status !== "pending" && (
+                <div className="flex items-center justify-between gap-3 py-2.5">
+                  <span className="font-bold text-muted">Total Disetujui</span>
+                  <span className="text-sm font-extrabold text-okt">
+                    {formatRupiah(detailItem.claim.total_approved)}
+                  </span>
+                </div>
+              )}
             </div>
 
-            <div className="flex flex-wrap justify-end gap-2 border-t border-[#E7E0D8] pt-4">
+            <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
               <button
                 type="button"
                 onClick={() => setDetailItem(null)}
-                className="cursor-pointer rounded-lg border border-[#E7E0D8] bg-white px-4 py-2 text-xs font-semibold text-[#1C1917] hover:bg-[#F5F1EC]"
+                className="min-h-[44px] rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft"
               >
                 Tutup
               </button>
@@ -803,9 +904,11 @@ export function PersetujuanPage() {
                 <button
                   type="button"
                   onClick={() =>
-                    navigate(`/direktur/klaim?claimId=${detailItem.claim.id}`)
+                    navigate(
+                      `/direktur/klaim?claimId=${encodeURIComponent(detailItem.claim.id)}`
+                    )
                   }
-                  className="cursor-pointer rounded-lg bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#9A3412]"
+                  className="min-h-[44px] rounded-[12px] bg-pr px-4 py-2 text-xs font-bold text-ink hover:bg-pr-hover"
                 >
                   Tinjau klaim
                 </button>
@@ -815,10 +918,10 @@ export function PersetujuanPage() {
                   type="button"
                   onClick={() =>
                     navigate(
-                      `/direktur/klaim?claimId=${detailItem.claim.id}&action=transfer`
+                      `/direktur/klaim?claimId=${encodeURIComponent(detailItem.claim.id)}&action=transfer`
                     )
                   }
-                  className="cursor-pointer rounded-lg bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#9A3412]"
+                  className="min-h-[44px] rounded-[12px] bg-ok-btn px-4 py-2 text-xs font-bold text-white hover:bg-ok-btn-hover"
                 >
                   Lanjut ke Transfer
                 </button>
@@ -828,7 +931,6 @@ export function PersetujuanPage() {
         )}
       </AppModal>
 
-      {/* Modal Alasan Penolakan Jadwal */}
       <AppModal
         open={Boolean(rejectTarget)}
         onClose={() => {
@@ -844,19 +946,10 @@ export function PersetujuanPage() {
         maxWidthClass="max-w-md"
       >
         <div className="space-y-4">
-          {rejectFormError && (
-            <div
-              role="alert"
-              className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]"
-            >
-              {rejectFormError}
-            </div>
-          )}
-
           <div>
             <label
               htmlFor="reject-schedule-note"
-              className="block text-xs font-semibold text-[#1C1917]"
+              className="block text-xs font-bold text-ink"
             >
               Alasan Penolakan (Wajib)
             </label>
@@ -864,37 +957,51 @@ export function PersetujuanPage() {
               id="reject-schedule-note"
               rows={3}
               required
+              aria-invalid={Boolean(rejectFormError)}
+              aria-describedby={
+                rejectFormError ? "reject-schedule-note-error" : undefined
+              }
               value={rejectionNote}
               onChange={(e) => {
                 setRejectionNote(e.target.value);
                 if (rejectFormError) setRejectFormError(null);
               }}
               placeholder="Contoh: Prioritaskan kunjungan darurat ke klien lain terlebih dahulu."
-              className="mt-1.5 w-full rounded-lg border border-[#D6CCC2] bg-white px-3 py-2 text-sm text-[#1C1917] placeholder:text-[#78716C] focus:border-[#C2410C] focus:outline-none"
+              className="mt-1.5 min-h-[96px] w-full rounded-[12px] border border-line bg-field px-3.5 py-2.5 text-sm text-ink transition-colors focus:border-pr focus:outline-none"
             />
+            {rejectFormError && (
+              <p
+                id="reject-schedule-note-error"
+                role="alert"
+                className="mt-1.5 text-xs font-semibold text-nt"
+              >
+                {rejectFormError}
+              </p>
+            )}
           </div>
 
-          <div className="flex justify-end gap-2 pt-1">
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
             <button
               type="button"
               onClick={() => {
                 setRejectTarget(null);
                 setRejectFormError(null);
               }}
-              className="cursor-pointer rounded-lg border border-[#E7E0D8] bg-white px-4 py-2 text-xs font-semibold text-[#1C1917] hover:bg-[#F5F1EC]"
+              className="min-h-[44px] rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft"
             >
               Batal
             </button>
             <button
               type="button"
               disabled={
-                !rejectionNote.trim() ||
-                (rejectTarget ? processingId === rejectTarget.id : false)
+                rejectTarget ? processingId === rejectTarget.id : false
               }
               onClick={() => void handleConfirmReject()}
-              className="cursor-pointer rounded-lg bg-[#B91C1C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#991B1B] disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-[44px] rounded-[12px] bg-badge px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#a31f16] disabled:opacity-50"
             >
-              Konfirmasi Tolak
+              {rejectTarget && processingId === rejectTarget.id
+                ? "Memproses..."
+                : "Konfirmasi Tolak"}
             </button>
           </div>
         </div>

@@ -7,3 +7,11 @@ coverage/
 .env
 **/.env
 .env.local
+
+# Local design references (do not push)
+design-bundle/
+design-bundle*
+desigmn-bundle/
+desigmn-bundle*
+
+debug.log

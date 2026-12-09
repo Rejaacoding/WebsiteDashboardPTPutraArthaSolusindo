@@ -1,8 +1,12 @@
 import { useState, type FormEvent } from "react";
+import { AlertCircle, CheckCircle2, Eye, EyeOff } from "lucide-react";
+import { PageHeader } from "../../components/ui/PageHeader";
+import { StatusPill } from "../../components/ui/StatusPill";
+import { UserAvatar } from "../../components/ui/UserAvatar";
 import { apiRequest } from "../../lib/api";
 import type { UserProfile } from "../../types/api";
-import { UserAvatar } from "../../components/ui/UserAvatar";
-import { StatusPill } from "../../components/ui/StatusPill";
+
+const BANK_ACCOUNT_REGEX = /^[0-9\s-]{5,30}$/;
 
 export function ProfilKaryawanPage({
   user,
@@ -11,23 +15,58 @@ export function ProfilKaryawanPage({
   user: UserProfile;
   onProfileUpdated: (updated: UserProfile) => void;
 }) {
-  const [bankName, setBankName] = useState(user.bank_name || "");
-  const [bankAccountNumber, setBankAccountNumber] = useState(
-    user.bank_account_number || ""
-  );
-  const [bankAccountHolder, setBankAccountHolder] = useState(
-    user.bank_account_holder || user.full_name
-  );
+  const [bankNameDraft, setBankNameDraft] = useState<string | null>(null);
+  const [bankAccountNumberDraft, setBankAccountNumberDraft] = useState<
+    string | null
+  >(null);
+  const [bankAccountHolderDraft, setBankAccountHolderDraft] = useState<
+    string | null
+  >(null);
   const [newPassword, setNewPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [accountNumberError, setAccountNumberError] = useState<string | null>(
+    null
+  );
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+
+  const bankName = bankNameDraft ?? (user.bank_name || "");
+  const bankAccountNumber =
+    bankAccountNumberDraft ?? (user.bank_account_number || "");
+  const bankAccountHolder =
+    bankAccountHolderDraft ?? (user.bank_account_holder || user.full_name);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    setSaving(true);
     setErrorMessage(null);
     setSuccessMessage(null);
+    setAccountNumberError(null);
+    setPasswordError(null);
+
+    const trimmedBankNumber = bankAccountNumber.trim();
+    const trimmedPassword = newPassword.trim();
+    let hasFieldError = false;
+
+    if (trimmedBankNumber && !BANK_ACCOUNT_REGEX.test(trimmedBankNumber)) {
+      setAccountNumberError(
+        "Nomor rekening harus berupa angka sepanjang 5 sampai 30 digit."
+      );
+      hasFieldError = true;
+    }
+
+    if (trimmedPassword && trimmedPassword.length < 6) {
+      setPasswordError("Kata sandi baru minimal 6 karakter.");
+      hasFieldError = true;
+    }
+
+    if (hasFieldError) {
+      return;
+    }
+
+    setSaving(true);
 
     try {
       const res = await apiRequest<{ message: string; user: UserProfile }>(
@@ -35,15 +74,18 @@ export function ProfilKaryawanPage({
         {
           method: "PATCH",
           body: JSON.stringify({
-            bank_name: bankName,
-            bank_account_number: bankAccountNumber,
-            bank_account_holder: bankAccountHolder,
-            new_password: newPassword || undefined,
+            bank_name: bankName.trim(),
+            bank_account_number: trimmedBankNumber,
+            bank_account_holder: bankAccountHolder.trim(),
+            new_password: trimmedPassword || undefined,
           }),
         }
       );
       setSuccessMessage(res.message);
       setNewPassword("");
+      setBankNameDraft(null);
+      setBankAccountNumberDraft(null);
+      setBankAccountHolderDraft(null);
       onProfileUpdated(res.user);
     } catch (err) {
       setErrorMessage(
@@ -59,53 +101,49 @@ export function ProfilKaryawanPage({
   );
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5">
-      <div className="flex items-center justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-xl font-bold tracking-tight text-[#1C1917]">
-            Profil & Rekening Pencairan
-          </h1>
-          <p className="mt-1 text-sm text-[#57534E]">
-            Lengkapi data rekening bank agar pencairan klaim biaya operasional
-            berjalan lancar.
-          </p>
-        </div>
-        <img
-          src="/mascots/profil.png"
-          alt="Maskot PT Putra Artha Solusindo"
-          width={64}
-          height={64}
-          className="hidden h-16 w-16 shrink-0 object-contain sm:block"
-        />
-      </div>
+    <div className="mx-auto max-w-2xl space-y-5 pb-8">
+      <PageHeader
+        title="Profil & Rekening Pencairan"
+        subtitle="Lengkapi data rekening bank agar pencairan klaim biaya operasional berjalan lancar."
+        mascot="m4"
+      />
 
       {errorMessage && (
         <div
           role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800"
+          className="flex items-start gap-2.5 rounded-[14px] border border-[#9a1b1b]/20 bg-err px-4 py-3 text-sm font-semibold text-nt"
         >
-          {errorMessage}
+          <AlertCircle
+            className="mt-0.5 h-4 w-4 shrink-0"
+            aria-hidden="true"
+          />
+          <span>{errorMessage}</span>
         </div>
       )}
 
       {successMessage && (
         <div
           role="status"
-          className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"
+          className="flex items-start gap-2.5 rounded-[14px] border border-[#0d5a2c]/20 bg-ok px-4 py-3 text-sm font-semibold text-okt"
         >
-          {successMessage}
+          <CheckCircle2
+            className="mt-0.5 h-4 w-4 shrink-0"
+            aria-hidden="true"
+          />
+          <span>{successMessage}</span>
         </div>
       )}
 
-      <div className="rounded-xl border border-[#E7E0D8] bg-white p-5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E7E0D8] pb-3.5">
-          <div className="flex items-center gap-3">
+      {/* Profile Summary Card */}
+      <section className="rounded-[18px] border border-line bg-card p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
+          <div className="flex min-w-0 items-center gap-3.5">
             <UserAvatar name={user.full_name} size="lg" />
             <div className="min-w-0">
-              <p className="text-base font-semibold text-[#1C1917]">
+              <h2 className="truncate text-base font-extrabold text-ink">
                 {user.full_name}
-              </p>
-              <p className="text-sm text-[#57534E]">
+              </h2>
+              <p className="truncate text-sm text-muted">
                 {user.jabatan || "Staf Operasional"}
               </p>
             </div>
@@ -116,31 +154,33 @@ export function ProfilKaryawanPage({
           </StatusPill>
         </div>
 
-        <dl className="mt-3.5 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
-          <div className="rounded-lg bg-[#FAF8F6] px-3 py-2">
-            <dt className="text-xs font-medium text-[#78716C]">Email Login</dt>
-            <dd className="mt-0.5 font-medium text-[#1C1917]">{user.email}</dd>
+        <dl className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+          <div className="rounded-[14px] border border-line bg-field px-3.5 py-2.5">
+            <dt className="text-xs font-bold text-muted">Email Login</dt>
+            <dd className="mt-0.5 truncate font-bold text-ink">{user.email}</dd>
           </div>
-          <div className="rounded-lg bg-[#FAF8F6] px-3 py-2">
-            <dt className="text-xs font-medium text-[#78716C]">Peran Akun</dt>
-            <dd className="mt-0.5 font-medium capitalize text-[#1C1917]">
+          <div className="rounded-[14px] border border-line bg-field px-3.5 py-2.5">
+            <dt className="text-xs font-bold text-muted">Peran Akun</dt>
+            <dd className="mt-0.5 font-bold capitalize text-ink">
               {user.role}
             </dd>
           </div>
         </dl>
-      </div>
+      </section>
 
+      {/* Bank & Password Form */}
       <form
+        noValidate
         onSubmit={handleSubmit}
-        className="space-y-4 rounded-xl border border-[#E7E0D8] bg-white p-5 shadow-sm"
+        className="space-y-4 rounded-[18px] border border-line bg-card p-5"
       >
         <div>
-          <h2 className="text-base font-semibold text-[#1C1917]">
+          <h2 className="text-base font-extrabold text-ink">
             Rekening Bank & Keamanan Akun
           </h2>
-          <p className="mt-0.5 text-xs text-[#78716C]">
+          <p className="mt-0.5 text-xs text-muted">
             Data rekening akan dicatat saat pengajuan klaim disetujui untuk
-            transfer.
+            transfer oleh Direktur.
           </p>
         </div>
 
@@ -148,7 +188,7 @@ export function ProfilKaryawanPage({
           <div>
             <label
               htmlFor="bank-name"
-              className="block text-sm font-medium text-[#1C1917]"
+              className="block text-xs font-bold text-ink"
             >
               Nama Bank
             </label>
@@ -156,34 +196,63 @@ export function ProfilKaryawanPage({
               id="bank-name"
               type="text"
               value={bankName}
-              onChange={(e) => setBankName(e.target.value)}
+              onChange={(e) => setBankNameDraft(e.target.value)}
               placeholder="Contoh: BCA / Mandiri / BRI"
-              className="mt-1.5 w-full rounded-lg border border-[#D6CCC2] bg-white px-3.5 py-2 text-sm text-[#1C1917] placeholder:text-[#78716C] transition-colors focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#F97316]/20"
+              className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3.5 py-2 text-sm text-ink focus:border-pr focus:outline-none"
             />
           </div>
 
           <div>
             <label
               htmlFor="bank-number"
-              className="block text-sm font-medium text-[#1C1917]"
+              className="block text-xs font-bold text-ink"
             >
               Nomor Rekening
             </label>
             <input
               id="bank-number"
               type="text"
+              inputMode="numeric"
               value={bankAccountNumber}
-              onChange={(e) => setBankAccountNumber(e.target.value)}
+              aria-invalid={Boolean(accountNumberError)}
+              aria-describedby={
+                accountNumberError ? "bank-number-error" : "bank-number-hint"
+              }
+              onChange={(e) => {
+                setBankAccountNumberDraft(e.target.value);
+                if (accountNumberError) {
+                  const val = e.target.value.trim();
+                  if (!val || BANK_ACCOUNT_REGEX.test(val)) {
+                    setAccountNumberError(null);
+                  }
+                }
+              }}
               placeholder="Masukkan nomor rekening aktif"
-              className="mt-1.5 w-full rounded-lg border border-[#D6CCC2] bg-white px-3.5 py-2 text-sm text-[#1C1917] placeholder:text-[#78716C] transition-colors focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#F97316]/20"
+              className={`mt-1.5 min-h-[44px] w-full rounded-[12px] border bg-field px-3.5 py-2 text-sm text-ink focus:outline-none ${
+                accountNumberError
+                  ? "border-[#9a1b1b]"
+                  : "border-line focus:border-pr"
+              }`}
             />
+            <p id="bank-number-hint" className="mt-1 text-xs text-muted">
+              5 sampai 30 karakter angka (spasi atau tanda hubung diperbolehkan).
+            </p>
+            {accountNumberError && (
+              <p
+                id="bank-number-error"
+                role="alert"
+                className="mt-1 text-xs font-semibold text-nt"
+              >
+                {accountNumberError}
+              </p>
+            )}
           </div>
         </div>
 
         <div>
           <label
             htmlFor="bank-holder"
-            className="block text-sm font-medium text-[#1C1917]"
+            className="block text-xs font-bold text-ink"
           >
             Nama Pemilik Rekening
           </label>
@@ -191,35 +260,79 @@ export function ProfilKaryawanPage({
             id="bank-holder"
             type="text"
             value={bankAccountHolder}
-            onChange={(e) => setBankAccountHolder(e.target.value)}
+            onChange={(e) => setBankAccountHolderDraft(e.target.value)}
             placeholder="Sesuai buku tabungan"
-            className="mt-1.5 w-full rounded-lg border border-[#D6CCC2] bg-white px-3.5 py-2 text-sm text-[#1C1917] placeholder:text-[#78716C] transition-colors focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#F97316]/20"
+            className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3.5 py-2 text-sm text-ink focus:border-pr focus:outline-none"
           />
         </div>
 
-        <div className="border-t border-[#E7E0D8] pt-4">
+        <div className="border-t border-line pt-4">
           <label
             htmlFor="new-password"
-            className="block text-sm font-medium text-[#1C1917]"
+            className="block text-xs font-bold text-ink"
           >
-            Kata Sandi Baru (Kosongkan jika tidak ingin mengubah)
+            Kata Sandi Baru (kosongkan jika tidak ingin mengubah)
           </label>
-          <input
-            id="new-password"
-            type="password"
-            autoComplete="new-password"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="Minimal 6 karakter"
-            className="mt-1.5 w-full rounded-lg border border-[#D6CCC2] bg-white px-3.5 py-2 text-sm text-[#1C1917] placeholder:text-[#78716C] transition-colors focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#F97316]/20"
-          />
+          <div className="relative mt-1.5">
+            <input
+              id="new-password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              value={newPassword}
+              aria-invalid={Boolean(passwordError)}
+              aria-describedby={
+                passwordError ? "new-password-error" : "new-password-hint"
+              }
+              onChange={(e) => {
+                setNewPassword(e.target.value);
+                if (
+                  passwordError &&
+                  (!e.target.value.trim() || e.target.value.trim().length >= 6)
+                ) {
+                  setPasswordError(null);
+                }
+              }}
+              placeholder="Minimal 6 karakter"
+              className={`min-h-[44px] w-full rounded-[12px] border bg-field py-2 pl-3.5 pr-12 text-sm text-ink focus:outline-none ${
+                passwordError
+                  ? "border-[#9a1b1b]"
+                  : "border-line focus:border-pr"
+              }`}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={
+                showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"
+              }
+              className="absolute right-1 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[10px] text-muted transition-colors hover:text-ink"
+            >
+              {showPassword ? (
+                <EyeOff className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Eye className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+          <p id="new-password-hint" className="mt-1 text-xs text-muted">
+            Minimal 6 karakter jika ingin mengganti kata sandi.
+          </p>
+          {passwordError && (
+            <p
+              id="new-password-error"
+              role="alert"
+              className="mt-1 text-xs font-semibold text-nt"
+            >
+              {passwordError}
+            </p>
+          )}
         </div>
 
-        <div className="flex justify-end pt-1">
+        <div className="flex justify-end border-t border-line pt-4">
           <button
             type="submit"
             disabled={saving}
-            className="min-h-[44px] rounded-lg bg-[#C2410C] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#9A3412] disabled:opacity-50"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-[12px] bg-pr px-5 py-2.5 text-sm font-extrabold text-ink transition-colors hover:bg-pr-hover disabled:opacity-50"
           >
             {saving ? "Menyimpan Perubahan..." : "Simpan Profil"}
           </button>

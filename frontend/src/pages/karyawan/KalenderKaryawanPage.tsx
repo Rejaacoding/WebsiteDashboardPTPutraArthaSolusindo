@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState, type FormEvent } from "react";
+﻿import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   AlertCircle,
@@ -10,11 +10,19 @@ import {
   Clock,
   Edit3,
   FileText,
-  List,
   MapPin,
   Plus,
   Send,
 } from "lucide-react";
+import { AppModal } from "../../components/ui/AppModal";
+import { MascotSprite } from "../../components/ui/MascotSprite";
+import { PageHeader } from "../../components/ui/PageHeader";
+import {
+  EmptyStateCard,
+  ErrorAlert,
+  LoadingCardSkeleton,
+} from "../../components/ui/StateBlocks";
+import { StatusPill, type StatusTone } from "../../components/ui/StatusPill";
 import { apiRequest } from "../../lib/api";
 import {
   formatDateTimeWIB,
@@ -22,8 +30,6 @@ import {
   toLocalDateTimeInput,
 } from "../../lib/date";
 import type { ScheduleStatus, WorkScheduleItem } from "../../types/api";
-import { AppModal } from "../../components/ui/AppModal";
-import { StatusPill } from "../../components/ui/StatusPill";
 
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
 const DAY_SHORT = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
@@ -43,9 +49,25 @@ const MONTH_NAMES = [
   "Desember",
 ];
 const HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
-const HOUR_HEIGHT = 54;
+const HOUR_HEIGHT = 56;
 const GRID_START_MIN = 8 * 60;
 const GRID_END_MIN = 18 * 60;
+
+const CATEGORY_LEGEND = [
+  { label: "Instalasi", color: "var(--c-instalasi)" },
+  { label: "Survey", color: "var(--c-survey)" },
+  { label: "Rapat", color: "var(--c-rapat)" },
+  { label: "Review", color: "var(--c-review)" },
+  { label: "Lainnya", color: "var(--muted)" },
+] as const;
+
+const EDIT_CATEGORIES = [
+  { value: "Instalasi", label: "Instalasi" },
+  { value: "Perawatan", label: "Perawatan / Maintenance" },
+  { value: "Survey", label: "Survey Lokasi" },
+  { value: "Troubleshooting", label: "Troubleshooting" },
+  { value: "Lainnya", label: "Lainnya" },
+] as const;
 
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
@@ -53,14 +75,18 @@ function pad2(n: number): string {
 
 function getTodayWibKey(): string {
   const wib = new Date(Date.now() + WIB_OFFSET_MS);
-  return `${wib.getUTCFullYear()}-${pad2(wib.getUTCMonth() + 1)}-${pad2(wib.getUTCDate())}`;
+  return `${wib.getUTCFullYear()}-${pad2(wib.getUTCMonth() + 1)}-${pad2(
+    wib.getUTCDate()
+  )}`;
 }
 
 function getWibDateKey(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   const wib = new Date(d.getTime() + WIB_OFFSET_MS);
-  return `${wib.getUTCFullYear()}-${pad2(wib.getUTCMonth() + 1)}-${pad2(wib.getUTCDate())}`;
+  return `${wib.getUTCFullYear()}-${pad2(wib.getUTCMonth() + 1)}-${pad2(
+    wib.getUTCDate()
+  )}`;
 }
 
 function getWibMinutesOfDay(iso: string): number {
@@ -120,9 +146,9 @@ function formatWeekSpanBadge(weekDates: string[]): string {
   const sMonth = MONTH_NAMES[start.getUTCMonth()].slice(0, 3);
   const eMonth = MONTH_NAMES[end.getUTCMonth()].slice(0, 3);
   if (start.getUTCMonth() === end.getUTCMonth()) {
-    return `GMT+7 · Pekan ${sDay}-${eDay} ${eMonth}`;
+    return `Pekan ${sDay} - ${eDay} ${eMonth}`;
   }
-  return `GMT+7 · Pekan ${sDay} ${sMonth}-${eDay} ${eMonth}`;
+  return `Pekan ${sDay} ${sMonth} - ${eDay} ${eMonth}`;
 }
 
 function formatFullDateLabel(dateKey: string): string {
@@ -134,17 +160,19 @@ function formatFullDateLabel(dateKey: string): string {
 function getMonthGrid(
   year: number,
   monthIndex: number
-): Array<{ key: string; inMonth: boolean; day: number }> {
+): Array<{ key: string; inMonth: boolean; day: number; isWeekend: boolean }> {
   const first = new Date(Date.UTC(year, monthIndex, 1));
   const startOffset = (first.getUTCDay() + 6) % 7;
   const gridStart = new Date(Date.UTC(year, monthIndex, 1 - startOffset));
   return Array.from({ length: 42 }, (_, i) => {
     const cur = new Date(gridStart.getTime());
     cur.setUTCDate(gridStart.getUTCDate() + i);
+    const weekday = (cur.getUTCDay() + 6) % 7;
     return {
       key: toDateKey(cur),
       inMonth: cur.getUTCMonth() === monthIndex,
       day: cur.getUTCDate(),
+      isWeekend: weekday >= 5,
     };
   });
 }
@@ -157,9 +185,24 @@ function scheduleOccursOnDate(item: WorkScheduleItem, dateKey: string): boolean 
   return dateKey >= startKey && dateKey <= endKey;
 }
 
+function getCategoryColor(category: string): string {
+  switch (category) {
+    case "Instalasi":
+      return "var(--c-instalasi)";
+    case "Survey":
+      return "var(--c-survey)";
+    case "Rapat":
+      return "var(--c-rapat)";
+    case "Review":
+      return "var(--c-review)";
+    default:
+      return "var(--muted)";
+  }
+}
+
 function statusMeta(status: ScheduleStatus): {
   label: string;
-  tone: "success" | "warning" | "danger" | "info" | "neutral" | "accent";
+  tone: StatusTone;
 } {
   switch (status) {
     case "approved":
@@ -184,6 +227,12 @@ function formatOverdueDuration(diffMs: number): string {
   return `${minutes} menit`;
 }
 
+function notifyDataUpdated() {
+  window.dispatchEvent(new Event("pas:data-updated"));
+}
+
+type CalendarView = "week" | "month" | "agenda";
+
 export function KalenderKaryawanPage() {
   const navigate = useNavigate();
   const todayKey = useMemo(() => getTodayWibKey(), []);
@@ -193,17 +242,19 @@ export function KalenderKaryawanPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
-  // View toggle: Kalender (default, single-screen) | Daftar Jadwal
-  const [activeView, setActiveView] = useState<"calendar" | "list">("calendar");
+  const [activeView, setActiveView] = useState<CalendarView>("week");
 
-  // Calendar navigation state
   const [selectedDateKey, setSelectedDateKey] = useState<string>(todayKey);
   const [weekAnchorKey, setWeekAnchorKey] = useState<string>(todayKey);
-  const [miniMonth, setMiniMonth] = useState<{ year: number; month: number }>(() => {
-    const dt = parseDateKey(todayKey);
-    return { year: dt.getUTCFullYear(), month: dt.getUTCMonth() };
-  });
-  const [statusFilter, setStatusFilter] = useState<"all" | ScheduleStatus>("all");
+  const [miniMonth, setMiniMonth] = useState<{ year: number; month: number }>(
+    () => {
+      const dt = parseDateKey(todayKey);
+      return { year: dt.getUTCFullYear(), month: dt.getUTCMonth() };
+    }
+  );
+  const [statusFilter, setStatusFilter] = useState<"all" | ScheduleStatus>(
+    "all"
+  );
 
   // State modal edit/revisi jadwal (draft atau rejected)
   const [editingItem, setEditingItem] = useState<WorkScheduleItem | null>(null);
@@ -213,23 +264,29 @@ export function KalenderKaryawanPage() {
   const [editStart, setEditStart] = useState("");
   const [editEnd, setEditEnd] = useState("");
   const [editDesc, setEditDesc] = useState("");
+  const [editError, setEditError] = useState<string | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
 
   // State modal Tandai Pekerjaan Selesai (approved schedule)
-  const [completingItem, setCompletingItem] = useState<WorkScheduleItem | null>(null);
+  const [completingItem, setCompletingItem] = useState<WorkScheduleItem | null>(
+    null
+  );
   const [actualStart, setActualStart] = useState("");
   const [actualEnd, setActualEnd] = useState("");
   const [changeReason, setChangeReason] = useState("");
+  const [completeError, setCompleteError] = useState<string | null>(null);
   const [submittingComplete, setSubmittingComplete] = useState(false);
 
   // State modal detail untuk pending / completed
   const [detailItem, setDetailItem] = useState<WorkScheduleItem | null>(null);
 
-  async function loadSchedules() {
+  const loadSchedules = useCallback(async () => {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const res = await apiRequest<{ data: WorkScheduleItem[] }>("/api/schedules");
+      const res = await apiRequest<{ data: WorkScheduleItem[] }>(
+        "/api/schedules"
+      );
       setSchedules(res.data || []);
     } catch (err) {
       setErrorMsg(
@@ -238,11 +295,11 @@ export function KalenderKaryawanPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
     void loadSchedules();
-  }, []);
+  }, [loadSchedules]);
 
   function openEditModal(item: WorkScheduleItem) {
     setEditingItem(item);
@@ -252,6 +309,7 @@ export function KalenderKaryawanPage() {
     setEditStart(toLocalDateTimeInput(item.planned_start));
     setEditEnd(toLocalDateTimeInput(item.planned_end));
     setEditDesc(item.description || "");
+    setEditError(null);
   }
 
   function openCompleteModal(item: WorkScheduleItem) {
@@ -259,7 +317,7 @@ export function KalenderKaryawanPage() {
     setActualStart(toLocalDateTimeInput(item.planned_start));
     setActualEnd(toLocalDateTimeInput(item.planned_end));
     setChangeReason("");
-    setErrorMsg(null);
+    setCompleteError(null);
   }
 
   function handleScheduleClick(item: WorkScheduleItem) {
@@ -276,17 +334,33 @@ export function KalenderKaryawanPage() {
     if (e) e.preventDefault();
     if (!editingItem) return;
 
+    const startIso = fromLocalDateTimeInputToWIB(editStart);
+    const endIso = fromLocalDateTimeInputToWIB(editEnd);
+    if (
+      !editTitle.trim() ||
+      !editLocation.trim() ||
+      !editStart ||
+      !editEnd ||
+      new Date(endIso).getTime() <= new Date(startIso).getTime()
+    ) {
+      setEditError(
+        "Lengkapi seluruh bidang wajib dan pastikan waktu selesai lebih akhir dari waktu mulai."
+      );
+      return;
+    }
+
     setSavingEdit(true);
+    setEditError(null);
     setErrorMsg(null);
     try {
       await apiRequest(`/api/schedules/${editingItem.id}`, {
         method: "PUT",
         body: JSON.stringify({
-          title: editTitle,
-          client_location: editLocation,
+          title: editTitle.trim(),
+          client_location: editLocation.trim(),
           category: editCategory,
-          planned_start: fromLocalDateTimeInputToWIB(editStart),
-          planned_end: fromLocalDateTimeInputToWIB(editEnd),
+          planned_start: startIso,
+          planned_end: endIso,
           description: editDesc,
           submit_now: submitNow,
         }),
@@ -297,9 +371,12 @@ export function KalenderKaryawanPage() {
           ? "Jadwal berhasil diperbarui dan dikirim ulang untuk persetujuan."
           : "Perubahan jadwal tersimpan sebagai draft."
       );
+      notifyDataUpdated();
       await loadSchedules();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Gagal memperbarui jadwal.");
+      setEditError(
+        err instanceof Error ? err.message : "Gagal memperbarui jadwal."
+      );
     } finally {
       setSavingEdit(false);
     }
@@ -310,9 +387,12 @@ export function KalenderKaryawanPage() {
     try {
       await apiRequest(`/api/schedules/${id}/submit`, { method: "PATCH" });
       setFeedbackMsg("Pengajuan jadwal berhasil dikirim ke Direktur.");
+      notifyDataUpdated();
       await loadSchedules();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Gagal mengirim pengajuan.");
+      setErrorMsg(
+        err instanceof Error ? err.message : "Gagal mengirim pengajuan."
+      );
     }
   }
 
@@ -322,13 +402,16 @@ export function KalenderKaryawanPage() {
     }
     const planStart = new Date(completingItem.planned_start).getTime();
     const planEnd = new Date(completingItem.planned_end).getTime();
-    const actStart = new Date(fromLocalDateTimeInputToWIB(actualStart)).getTime();
+    const actStart = new Date(
+      fromLocalDateTimeInputToWIB(actualStart)
+    ).getTime();
     const actEnd = new Date(fromLocalDateTimeInputToWIB(actualEnd)).getTime();
     if (Number.isNaN(actStart) || Number.isNaN(actEnd)) {
       return { isTimeChanged: false, overdueMs: 0 };
     }
     const isTimeChanged =
-      Math.abs(planStart - actStart) > 60_000 || Math.abs(planEnd - actEnd) > 60_000;
+      Math.abs(planStart - actStart) > 60_000 ||
+      Math.abs(planEnd - actEnd) > 60_000;
     const overdueMs = actEnd - planEnd > 60_000 ? actEnd - planEnd : 0;
     return { isTimeChanged, overdueMs };
   }, [completingItem, actualStart, actualEnd]);
@@ -337,26 +420,50 @@ export function KalenderKaryawanPage() {
     e.preventDefault();
     if (!completingItem) return;
 
+    const actStartIso = fromLocalDateTimeInputToWIB(actualStart);
+    const actEndIso = fromLocalDateTimeInputToWIB(actualEnd);
+    if (
+      !actualStart ||
+      !actualEnd ||
+      new Date(actEndIso).getTime() <= new Date(actStartIso).getTime()
+    ) {
+      setCompleteError(
+        "Waktu selesai aktual harus lebih akhir daripada waktu mulai aktual."
+      );
+      return;
+    }
+    if (completeDiffInfo.isTimeChanged && !changeReason.trim()) {
+      setCompleteError(
+        "Mohon cantumkan alasan perubahan waktu aktual."
+      );
+      return;
+    }
+
+    const completedId = completingItem.id;
     setSubmittingComplete(true);
+    setCompleteError(null);
     setErrorMsg(null);
     try {
       await apiRequest<{ message: string }>(
-        `/api/schedules/${completingItem.id}/complete`,
+        `/api/schedules/${completedId}/complete`,
         {
           method: "PATCH",
           body: JSON.stringify({
-            actual_start: fromLocalDateTimeInputToWIB(actualStart),
-            actual_end: fromLocalDateTimeInputToWIB(actualEnd),
+            actual_start: actStartIso,
+            actual_end: actEndIso,
             actual_change_reason: completeDiffInfo.isTimeChanged
-              ? changeReason
+              ? changeReason.trim()
               : undefined,
           }),
         }
       );
       setCompletingItem(null);
-      navigate("/karyawan/laporan-kerja");
+      notifyDataUpdated();
+      navigate("/karyawan/laporan-kerja", {
+        state: { completedScheduleId: completedId },
+      });
     } catch (err) {
-      setErrorMsg(
+      setCompleteError(
         err instanceof Error ? err.message : "Gagal menandai jadwal selesai."
       );
     } finally {
@@ -384,21 +491,24 @@ export function KalenderKaryawanPage() {
     return schedules.filter((s) => s.status === statusFilter);
   }, [schedules, statusFilter]);
 
-  const eventDateSet = useMemo(() => {
-    const set = new Set<string>();
+  const eventDateStatus = useMemo(() => {
+    const map = new Map<string, "scheduled" | "pending">();
     for (const s of calendarSchedules) {
       const startKey = getWibDateKey(s.planned_start);
       const endKey = getWibDateKey(s.planned_end) || startKey;
       if (!startKey) continue;
+      const kind = s.status === "pending" ? "pending" : "scheduled";
       let cursor = startKey;
       let guard = 0;
       while (cursor <= endKey && guard < 31) {
-        set.add(cursor);
+        if (kind === "scheduled" || !map.has(cursor)) {
+          map.set(cursor, kind);
+        }
         cursor = addDays(cursor, 1);
         guard += 1;
       }
     }
-    return set;
+    return map;
   }, [calendarSchedules]);
 
   const selectedDateSchedules = useMemo(
@@ -407,7 +517,8 @@ export function KalenderKaryawanPage() {
         .filter((s) => scheduleOccursOnDate(s, selectedDateKey))
         .sort(
           (a, b) =>
-            new Date(a.planned_start).getTime() - new Date(b.planned_start).getTime()
+            new Date(a.planned_start).getTime() -
+            new Date(b.planned_start).getTime()
         ),
     [schedules, selectedDateKey]
   );
@@ -435,7 +546,10 @@ export function KalenderKaryawanPage() {
       .map(([category, hours]) => ({
         category,
         hours: Math.round(hours * 10) / 10,
-        percent: grandTotalHours > 0 ? Math.round((hours / grandTotalHours) * 100) : 0,
+        percent:
+          grandTotalHours > 0
+            ? Math.round((hours / grandTotalHours) * 100)
+            : 0,
       }))
       .sort((a, b) => b.hours - a.hours);
 
@@ -475,507 +589,363 @@ export function KalenderKaryawanPage() {
   function selectMiniDate(dateKey: string) {
     setSelectedDateKey(dateKey);
     setWeekAnchorKey(dateKey);
+    const dt = parseDateKey(dateKey);
+    setMiniMonth({ year: dt.getUTCFullYear(), month: dt.getUTCMonth() });
   }
+
+  const agendaSection = (
+    <div className="space-y-4">
+      {actionRequired.length > 0 && (
+        <section className="rounded-[18px] border border-pending/40 bg-warn/55 p-4 sm:p-5">
+          <div className="flex items-center gap-2 text-wat">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <h2 className="text-sm font-extrabold">
+              Perlu Tindakan ({actionRequired.length})
+            </h2>
+          </div>
+
+          <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+            {actionRequired.map((item) => {
+              const meta = statusMeta(item.status);
+              return (
+                <div
+                  key={item.id}
+                  className="rounded-[14px] border border-line bg-card p-4"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <StatusPill tone={meta.tone}>
+                      {item.status === "rejected"
+                        ? "Ditolak Direktur"
+                        : "Draft"}
+                    </StatusPill>
+                    <span className="text-xs font-semibold text-muted">
+                      {item.category}
+                    </span>
+                  </div>
+
+                  <h3 className="mt-2 text-sm font-bold text-ink">
+                    {item.title}
+                  </h3>
+                  <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+                    <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{item.client_location}</span>
+                  </p>
+                  <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+                    <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      {formatDateTimeWIB(item.planned_start)} -{" "}
+                      {formatDateTimeWIB(item.planned_end)}
+                    </span>
+                  </p>
+
+                  {item.rejection_note && (
+                    <div className="mt-2.5 rounded-[12px] bg-err px-3 py-2 text-xs text-nt">
+                      <strong>Catatan Direktur:</strong> {item.rejection_note}
+                    </div>
+                  )}
+
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(item)}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Revisi Jadwal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleQuickSubmit(item.id)}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] bg-pr px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-pr-hover"
+                    >
+                      <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                      Kirim Ulang
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <section className="rounded-[18px] border border-line bg-card p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-[15px] font-extrabold text-ink">
+            Semua Jadwal Kerja ({filteredList.length})
+          </h2>
+
+          <div
+            className="flex flex-wrap gap-1.5"
+            role="group"
+            aria-label="Filter status jadwal"
+          >
+            {(
+              [
+                { key: "all", label: "Semua" },
+                { key: "approved", label: "Disetujui" },
+                { key: "pending", label: "Menunggu" },
+                { key: "completed", label: "Selesai" },
+                { key: "draft", label: "Draft" },
+                { key: "rejected", label: "Ditolak" },
+              ] as const
+            ).map((tab) => {
+              const active = statusFilter === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.key)}
+                  aria-pressed={active}
+                  className={`min-h-[38px] rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                    active
+                      ? "bg-pr text-ink"
+                      : "border border-line bg-field text-muted hover:bg-soft hover:text-ink"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="mt-4">
+            <LoadingCardSkeleton rows={4} label="Memuat daftar jadwal..." />
+          </div>
+        ) : filteredList.length === 0 ? (
+          <div className="mt-4">
+            <EmptyStateCard
+              icon={<CalendarIcon className="h-5 w-5" aria-hidden="true" />}
+              title="Belum ada jadwal pada status ini"
+              description="Ajukan jadwal kerja baru atau ubah filter status untuk melihat jadwal lainnya."
+              action={
+                <Link
+                  to="/karyawan/ajukan-jadwal"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] bg-pr px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-pr-hover"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Ajukan jadwal
+                </Link>
+              }
+            />
+          </div>
+        ) : (
+          <div className="mt-3 divide-y divide-line">
+            {filteredList.map((item) => {
+              const meta = statusMeta(item.status);
+              return (
+                <div
+                  key={item.id}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3.5 first:pt-1 last:pb-0"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusPill tone={meta.tone}>{meta.label}</StatusPill>
+                      <span
+                        className="inline-flex items-center rounded-full border-l-4 bg-soft px-2.5 py-0.5 text-[11px] font-bold text-ink"
+                        style={{ borderLeftColor: getCategoryColor(item.category) }}
+                      >
+                        {item.category}
+                      </span>
+                    </div>
+                    <h3 className="mt-1.5 text-sm font-bold text-ink">
+                      {item.title}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-muted">
+                      {item.client_location} ·{" "}
+                      {formatDateTimeWIB(item.planned_start)} -{" "}
+                      {formatDateTimeWIB(item.planned_end)}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {item.status === "approved" && (
+                      <button
+                        type="button"
+                        onClick={() => openCompleteModal(item)}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] bg-pr px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-pr-hover"
+                      >
+                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                        Tandai selesai
+                      </button>
+                    )}
+                    {item.status === "completed" && (
+                      <Link
+                        to="/karyawan/laporan-kerja"
+                        state={{ completedScheduleId: item.id }}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                      >
+                        <FileText
+                          className="h-4 w-4 text-pr-text"
+                          aria-hidden="true"
+                        />
+                        Work Report
+                      </Link>
+                    )}
+                    {(item.status === "draft" || item.status === "rejected") && (
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(item)}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                      >
+                        <Edit3 className="h-4 w-4" aria-hidden="true" />
+                        Revisi
+                      </button>
+                    )}
+                    {item.status === "pending" && (
+                      <button
+                        type="button"
+                        onClick={() => setDetailItem(item)}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                      >
+                        Detail
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
+  );
 
   return (
     <div className="space-y-4 pb-6">
-      {errorMsg && (
-        <div
-          role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C]"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{errorMsg}</span>
+      <PageHeader
+        title="Kalender Kerja"
+        subtitle={`${formatMonthYearHeading(weekDates)} · GMT +7`}
+        mascot="m3"
+        actions={
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div
+              role="tablist"
+              aria-label="Tampilan kalender"
+              className="inline-flex rounded-[12px] bg-soft p-1"
+            >
+              {(
+                [
+                  { key: "week", label: "Minggu" },
+                  { key: "month", label: "Bulan" },
+                  { key: "agenda", label: "Agenda" },
+                ] as const
+              ).map((v) => {
+                const selected = activeView === v.key;
+                return (
+                  <button
+                    key={v.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => setActiveView(v.key)}
+                    className={`min-h-[38px] rounded-[9px] px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                      selected
+                        ? "bg-pr text-ink"
+                        : "text-muted hover:text-ink"
+                    }`}
+                  >
+                    {v.label}
+                    {v.key === "agenda" && actionRequired.length > 0 && (
+                      <span className="ml-1.5 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-badge px-1.5 text-[11px] font-bold text-white">
+                        {actionRequired.length}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <Link
+              to="/karyawan/ajukan-jadwal"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] bg-pr px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-pr-hover"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Ajukan jadwal
+            </Link>
+          </div>
+        }
+      />
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-line bg-card px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {CATEGORY_LEGEND.map((cat) => (
+            <span
+              key={cat.label}
+              className="inline-flex items-center rounded-full border-l-4 bg-soft px-3 py-1 text-[11px] font-bold text-ink"
+              style={{ borderLeftColor: cat.color }}
+            >
+              {cat.label}
+            </span>
+          ))}
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-warn px-3 py-1 text-[11px] font-bold text-wat">
+            <span
+              aria-hidden="true"
+              className="h-2 w-2 rounded-full bg-pending"
+            />
+            Menunggu persetujuan
+          </span>
         </div>
+
+        <div className="flex items-center gap-1.5">
+          <span className="hidden rounded-full bg-field px-2.5 py-1 text-xs font-semibold text-muted sm:inline">
+            {formatWeekSpanBadge(weekDates)}
+          </span>
+          <button
+            type="button"
+            aria-label="Minggu sebelumnya"
+            onClick={() => shiftWeek(-7)}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-line bg-card text-ink transition-colors hover:bg-soft"
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={jumpToToday}
+            className="inline-flex min-h-[44px] items-center justify-center rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+          >
+            Hari ini
+          </button>
+          <button
+            type="button"
+            aria-label="Minggu berikutnya"
+            onClick={() => shiftWeek(7)}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-line bg-card text-ink transition-colors hover:bg-soft"
+          >
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      {errorMsg && (
+        <ErrorAlert message={errorMsg} onRetry={() => void loadSchedules()} />
       )}
 
       {feedbackMsg && (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-sm text-[#047857]"
+          className="flex items-start gap-2.5 rounded-[14px] border border-okt/20 bg-ok px-4 py-3 text-sm font-semibold text-okt"
         >
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{feedbackMsg}</span>
         </div>
       )}
 
-      {/* Clean Single-Screen 2-Column Layout (~75% Left / 320px Right) */}
-      <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
-        {/* Left Main Area (~75%) */}
-        <div className="min-w-0 flex-1 space-y-4">
-          {/* Top Header Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E7E0D8] bg-white px-4 py-3.5 shadow-xs sm:px-5">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-xl font-bold tracking-tight text-[#1C1917]">
-                  {formatMonthYearHeading(weekDates)}
-                </h1>
-                <span className="rounded-md border border-[#E7E0D8] bg-[#F5F1EC] px-2 py-0.5 text-xs font-medium text-[#57534E]">
-                  {formatWeekSpanBadge(weekDates)}
-                </span>
-              </div>
-
-              <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                {/* View Toggle: Kalender | Daftar Jadwal */}
-                <div
-                  role="tablist"
-                  aria-label="Tampilan jadwal"
-                  className="inline-flex items-center rounded-lg border border-[#E7E0D8] bg-[#FAF8F6] p-0.5"
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeView === "calendar"}
-                    onClick={() => setActiveView("calendar")}
-                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
-                      activeView === "calendar"
-                        ? "bg-white text-[#1C1917] shadow-2xs"
-                        : "text-[#57534E] hover:text-[#1C1917]"
-                    }`}
-                  >
-                    <CalendarIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                    Kalender
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeView === "list"}
-                    onClick={() => setActiveView("list")}
-                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
-                      activeView === "list"
-                        ? "bg-white text-[#1C1917] shadow-2xs"
-                        : "text-[#57534E] hover:text-[#1C1917]"
-                    }`}
-                  >
-                    <List className="h-3.5 w-3.5" aria-hidden="true" />
-                    Daftar Jadwal
-                    {actionRequired.length > 0 && (
-                      <span className="rounded-full bg-[#C2410C] px-1.5 py-0.2 text-[10px] font-bold text-white">
-                        {actionRequired.length}
-                      </span>
-                    )}
-                  </button>
-                </div>
-
-                {/* Week Controls */}
-                {activeView === "calendar" && (
-                  <div className="inline-flex items-center rounded-lg border border-[#E7E0D8] bg-[#FAF8F6] p-0.5">
-                    <button
-                      type="button"
-                      aria-label="Minggu sebelumnya"
-                      onClick={() => shiftWeek(-7)}
-                      className="cursor-pointer rounded-md p-1 text-[#57534E] transition-colors hover:bg-white hover:text-[#1C1917]"
-                    >
-                      <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={jumpToToday}
-                      className="cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold text-[#1C1917] transition-colors hover:bg-white"
-                    >
-                      Hari ini
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Minggu berikutnya"
-                      onClick={() => shiftWeek(7)}
-                      className="cursor-pointer rounded-md p-1 text-[#57534E] transition-colors hover:bg-white hover:text-[#1C1917]"
-                    >
-                      <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <Link
-                to="/karyawan/ajukan-jadwal"
-                className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#C2410C] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#9A3412]"
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                Ajukan jadwal
-              </Link>
-              <img
-                src="/mascots/kalender-karyawan.png"
-                alt="Maskot PT Putra Artha Solusindo"
-                width={64}
-                height={64}
-                className="hidden h-16 w-16 shrink-0 object-contain sm:block"
-              />
-            </div>
-          </div>
-
-          {/* VIEW 1: Weekly Calendar Grid (Default) */}
-          {activeView === "calendar" ? (
-            <section className="overflow-hidden rounded-xl border border-[#E7E0D8] bg-white shadow-xs">
-              {loading ? (
-                <div className="p-10 text-center text-sm text-[#78716C]">
-                  Memuat jadwal kalender mingguan...
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <div className="min-w-[660px]">
-                    {/* Day Column Headers */}
-                    <div className="grid grid-cols-[54px_repeat(7,minmax(0,1fr))] border-b border-[#E7E0D8] bg-[#FAF8F6]">
-                      <div className="flex items-center justify-center border-r border-[#E7E0D8] py-2.5 text-[11px] font-semibold text-[#78716C]">
-                        WIB
-                      </div>
-                      {weekDates.map((dateKey, idx) => {
-                        const dt = parseDateKey(dateKey);
-                        const isToday = dateKey === todayKey;
-                        const isSelected = dateKey === selectedDateKey;
-                        return (
-                          <button
-                            key={dateKey}
-                            type="button"
-                            onClick={() => setSelectedDateKey(dateKey)}
-                            className={`cursor-pointer border-r border-[#E7E0D8] px-1.5 py-2 text-center transition-colors last:border-r-0 ${
-                              isSelected ? "bg-orange-50/70" : "hover:bg-[#F5F1EC]"
-                            }`}
-                          >
-                            <div className="text-[11px] font-medium uppercase text-[#78716C]">
-                              {DAY_SHORT[idx]}
-                            </div>
-                            <div
-                              className={`mx-auto mt-1 flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
-                                isToday
-                                  ? "bg-[#C2410C] text-white"
-                                  : isSelected
-                                  ? "bg-orange-100 text-[#9A3412]"
-                                  : "text-[#1C1917]"
-                              }`}
-                            >
-                              {dt.getUTCDate()}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Hourly Time Grid (08:00 - 17:00) */}
-                    <div className="relative grid grid-cols-[54px_repeat(7,minmax(0,1fr))]">
-                      {/* Time Gutter */}
-                      <div className="border-r border-[#E7E0D8] bg-[#FAF8F6]/60">
-                        {HOURS.map((hour) => (
-                          <div
-                            key={hour}
-                            style={{ height: `${HOUR_HEIGHT}px` }}
-                            className="border-b border-[#F1ECE6] pr-2 pt-1 text-right text-[11px] font-medium text-[#78716C]"
-                          >
-                            {pad2(hour)}:00
-                          </div>
-                        ))}
-                      </div>
-
-                      {/* 7 Day Columns */}
-                      {weekDates.map((dateKey) => {
-                        const dayEvents = calendarSchedules.filter((s) =>
-                          scheduleOccursOnDate(s, dateKey)
-                        );
-                        const isToday = dateKey === todayKey;
-
-                        return (
-                          <div
-                            key={dateKey}
-                            style={{ height: `${HOURS.length * HOUR_HEIGHT}px` }}
-                            className={`relative border-r border-[#E7E0D8] last:border-r-0 ${
-                              isToday ? "bg-[#FFFBF7]" : "bg-white"
-                            }`}
-                          >
-                            {HOURS.map((hour) => (
-                              <div
-                                key={hour}
-                                style={{ height: `${HOUR_HEIGHT}px` }}
-                                className="border-b border-[#F1ECE6]"
-                              />
-                            ))}
-
-                            {/* Top-Left Aligned Event Blocks */}
-                            {dayEvents.map((ev) => {
-                              const startKey = getWibDateKey(ev.planned_start);
-                              const endKey = getWibDateKey(ev.planned_end) || startKey;
-                              const rawStartMin =
-                                startKey === dateKey
-                                  ? getWibMinutesOfDay(ev.planned_start)
-                                  : GRID_START_MIN;
-                              const rawEndMin =
-                                endKey === dateKey
-                                  ? getWibMinutesOfDay(ev.planned_end)
-                                  : GRID_END_MIN;
-
-                              const clampedStart = Math.max(
-                                GRID_START_MIN,
-                                Math.min(GRID_END_MIN - 30, rawStartMin)
-                              );
-                              const clampedEnd = Math.max(
-                                clampedStart + 45,
-                                Math.min(GRID_END_MIN, rawEndMin)
-                              );
-
-                              const topPx =
-                                ((clampedStart - GRID_START_MIN) / 60) * HOUR_HEIGHT;
-                              const heightPx = Math.max(
-                                46,
-                                ((clampedEnd - clampedStart) / 60) * HOUR_HEIGHT - 4
-                              );
-
-                              const isPending = ev.status === "pending";
-                              const blockClass = isPending
-                                ? "bg-amber-50 border-l-[3px] border-amber-500 text-stone-900 hover:bg-amber-100"
-                                : "bg-orange-50 border-l-[3px] border-orange-500 text-stone-900 hover:bg-orange-100";
-
-                              return (
-                                <button
-                                  key={`${ev.id}-${dateKey}`}
-                                  type="button"
-                                  onClick={() => handleScheduleClick(ev)}
-                                  style={{
-                                    top: `${topPx + 2}px`,
-                                    height: `${heightPx}px`,
-                                  }}
-                                  title={`${ev.title} (${formatTimeWIB(ev.planned_start)} - ${formatTimeWIB(ev.planned_end)})`}
-                                  className={`absolute inset-x-1 z-10 flex cursor-pointer flex-col items-start justify-start overflow-hidden rounded-md p-2 text-left shadow-2xs transition-colors ${blockClass}`}
-                                >
-                                  <span className="line-clamp-2 w-full text-xs font-semibold leading-tight text-stone-900">
-                                    {ev.title}
-                                  </span>
-                                  <span
-                                    className={`mt-0.5 text-[11px] font-medium ${
-                                      isPending ? "text-amber-800" : "text-orange-800"
-                                    }`}
-                                  >
-                                    {formatTimeWIB(ev.planned_start)} -{" "}
-                                    {formatTimeWIB(ev.planned_end)}
-                                  </span>
-                                  {heightPx >= 76 && (
-                                    <span className="mt-0.5 w-full truncate text-[10px] text-stone-600">
-                                      {ev.client_location}
-                                    </span>
-                                  )}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Compact Legend Footer */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E7E0D8] bg-[#FAF8F6] px-4 py-2 text-xs text-[#57534E]">
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-sm border-l-2 border-orange-500 bg-orange-50" />
-                    Disetujui / Selesai
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-sm border-l-2 border-amber-500 bg-amber-50" />
-                    Menunggu persetujuan
-                  </span>
-                </div>
-                <span className="text-[11px] text-[#78716C]">
-                  Klik jadwal disetujui untuk menandai selesai
-                </span>
-              </div>
-            </section>
-          ) : (
-            /* VIEW 2: Daftar Jadwal + Perlu Tindakan */
-            <div className="space-y-4">
-              {actionRequired.length > 0 && (
-                <section className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 sm:p-5">
-                  <div className="flex items-center gap-2 text-amber-900">
-                    <AlertCircle className="h-4 w-4 text-amber-700" aria-hidden="true" />
-                    <h2 className="text-sm font-bold">
-                      Perlu Tindakan ({actionRequired.length})
-                    </h2>
-                  </div>
-
-                  <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-                    {actionRequired.map((item) => {
-                      const meta = statusMeta(item.status);
-                      return (
-                        <div
-                          key={item.id}
-                          className="rounded-xl border border-[#E7E0D8] bg-white p-4 shadow-2xs"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <StatusPill tone={meta.tone}>
-                              {item.status === "rejected" ? "Ditolak Direktur" : "Draft"}
-                            </StatusPill>
-                            <span className="text-xs font-medium text-[#78716C]">
-                              {item.category}
-                            </span>
-                          </div>
-
-                          <h3 className="mt-2 text-sm font-semibold text-[#1C1917]">
-                            {item.title}
-                          </h3>
-                          <p className="mt-1 flex items-center gap-1.5 text-xs text-[#57534E]">
-                            <MapPin className="h-3.5 w-3.5 shrink-0 text-[#78716C]" aria-hidden="true" />
-                            {item.client_location}
-                          </p>
-                          <p className="mt-1 flex items-center gap-1.5 text-xs text-[#78716C]">
-                            <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            {formatDateTimeWIB(item.planned_start)} -{" "}
-                            {formatDateTimeWIB(item.planned_end)}
-                          </p>
-
-                          {item.rejection_note && (
-                            <div className="mt-2.5 rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-800">
-                              <strong>Catatan Direktur:</strong> {item.rejection_note}
-                            </div>
-                          )}
-
-                          <div className="mt-3 flex flex-wrap gap-2">
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(item)}
-                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#D6CCC2] bg-white px-3 py-1.5 text-xs font-semibold text-[#1C1917] transition-colors hover:bg-[#F5F1EC]"
-                            >
-                              <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                              Revisi Jadwal
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void handleQuickSubmit(item.id)}
-                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#C2410C] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#9A3412]"
-                            >
-                              <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                              Kirim Ulang
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </section>
-              )}
-
-              <section className="rounded-xl border border-[#E7E0D8] bg-white p-4 shadow-xs sm:p-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="text-sm font-bold text-[#1C1917]">
-                    Semua Jadwal Kerja ({filteredList.length})
-                  </h2>
-
-                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter status jadwal">
-                    {(
-                      [
-                        { key: "all", label: "Semua" },
-                        { key: "approved", label: "Disetujui" },
-                        { key: "pending", label: "Menunggu" },
-                        { key: "completed", label: "Selesai" },
-                        { key: "draft", label: "Draft" },
-                        { key: "rejected", label: "Ditolak" },
-                      ] as const
-                    ).map((tab) => {
-                      const active = statusFilter === tab.key;
-                      return (
-                        <button
-                          key={tab.key}
-                          type="button"
-                          onClick={() => setStatusFilter(tab.key)}
-                          className={`cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                            active
-                              ? "bg-[#C2410C] text-white"
-                              : "border border-[#E7E0D8] bg-[#FAF8F6] text-[#57534E] hover:bg-[#F5F1EC] hover:text-[#1C1917]"
-                          }`}
-                        >
-                          {tab.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {loading ? (
-                  <p className="mt-4 text-sm text-[#78716C]">Memuat daftar jadwal...</p>
-                ) : filteredList.length === 0 ? (
-                  <div className="mt-4 rounded-lg border border-dashed border-[#D6CCC2] bg-[#FAF8F6] p-6 text-center text-sm text-[#78716C]">
-                    Belum ada jadwal pada kategori status ini.
-                  </div>
-                ) : (
-                  <div className="mt-3 divide-y divide-[#F1ECE6]">
-                    {filteredList.map((item) => {
-                      const meta = statusMeta(item.status);
-                      return (
-                        <div
-                          key={item.id}
-                          className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-1 last:pb-0"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <StatusPill tone={meta.tone}>{meta.label}</StatusPill>
-                              <span className="text-xs font-medium text-[#78716C]">
-                                {item.category}
-                              </span>
-                            </div>
-                            <h3 className="mt-1 text-sm font-semibold text-[#1C1917]">
-                              {item.title}
-                            </h3>
-                            <p className="mt-0.5 text-xs text-[#57534E]">
-                              {item.client_location} · {formatDateTimeWIB(item.planned_start)} -{" "}
-                              {formatDateTimeWIB(item.planned_end)}
-                            </p>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2">
-                            {item.status === "approved" && (
-                              <button
-                                type="button"
-                                onClick={() => openCompleteModal(item)}
-                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#C2410C] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#9A3412]"
-                              >
-                                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                Tandai selesai
-                              </button>
-                            )}
-                            {item.status === "completed" && (
-                              <Link
-                                to="/karyawan/laporan-kerja"
-                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#D6CCC2] bg-white px-3 py-1.5 text-xs font-semibold text-[#1C1917] transition-colors hover:bg-[#F5F1EC]"
-                              >
-                                <FileText className="h-3.5 w-3.5 text-[#C2410C]" aria-hidden="true" />
-                                Work Report
-                              </Link>
-                            )}
-                            {(item.status === "draft" || item.status === "rejected") && (
-                              <button
-                                type="button"
-                                onClick={() => openEditModal(item)}
-                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#D6CCC2] bg-white px-3 py-1.5 text-xs font-semibold text-[#1C1917] transition-colors hover:bg-[#F5F1EC]"
-                              >
-                                <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                                Revisi
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
-            </div>
-          )}
-        </div>
-
-        {/* Right Panel (w-full xl:w-80 shrink-0) */}
-        <aside className="w-full shrink-0 space-y-4 xl:w-80">
-          {/* 1. Mini Monthly Calendar (1-letter weekday headers S S R K J S M) */}
-          <section className="rounded-xl border border-[#E7E0D8] bg-white p-4 shadow-xs">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-[#1C1917]">
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[280px_minmax(0,1fr)]">
+        <aside className="order-2 space-y-4 xl:order-1">
+          <section className="rounded-[18px] border border-line bg-card p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[15px] font-extrabold text-ink">
                 {MONTH_NAMES[miniMonth.month]} {miniMonth.year}
               </h2>
-              <div className="flex items-center gap-0.5">
+              <div className="flex items-center gap-1">
                 <button
                   type="button"
                   aria-label="Bulan sebelumnya"
                   onClick={() => shiftMiniMonth(-1)}
-                  className="cursor-pointer rounded-md p-1 text-[#57534E] hover:bg-[#F5F1EC] hover:text-[#1C1917]"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-line bg-card text-ink transition-colors hover:bg-soft"
                 >
                   <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -983,18 +953,18 @@ export function KalenderKaryawanPage() {
                   type="button"
                   aria-label="Bulan berikutnya"
                   onClick={() => shiftMiniMonth(1)}
-                  className="cursor-pointer rounded-md p-1 text-[#57534E] hover:bg-[#F5F1EC] hover:text-[#1C1917]"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-line bg-card text-ink transition-colors hover:bg-soft"
                 >
                   <ChevronRight className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
             </div>
 
-            <div className="mt-2.5 grid grid-cols-7 gap-y-1 text-center">
-              {DAY_INITIAL.map((letter, i) => (
+            <div className="mt-2.5 grid grid-cols-7 gap-1 text-center text-xs">
+              {DAY_INITIAL.map((letter, idx) => (
                 <div
-                  key={`${letter}-${i}`}
-                  className="py-1 text-[11px] font-semibold text-[#78716C]"
+                  key={`${letter}-${idx}`}
+                  className="py-1 text-[11px] font-bold text-muted"
                 >
                   {letter}
                 </div>
@@ -1002,30 +972,35 @@ export function KalenderKaryawanPage() {
               {miniGrid.map((cell) => {
                 const isSelected = cell.key === selectedDateKey;
                 const isToday = cell.key === todayKey;
-                const hasEvent = eventDateSet.has(cell.key);
+                const dotKind = eventDateStatus.get(cell.key);
                 return (
                   <button
                     key={cell.key}
                     type="button"
                     onClick={() => selectMiniDate(cell.key)}
-                    className="flex h-8 cursor-pointer flex-col items-center justify-center"
+                    aria-label={`Pilih tanggal ${formatFullDateLabel(cell.key)}`}
+                    aria-pressed={isSelected}
+                    className={`flex min-h-[36px] flex-col items-center justify-center rounded-full text-xs transition-colors ${
+                      isSelected
+                        ? "bg-pr font-extrabold text-ink"
+                        : isToday
+                          ? "border border-pr bg-soft font-extrabold text-ink"
+                          : !cell.inMonth
+                            ? "text-out-month hover:bg-field"
+                            : cell.isWeekend
+                              ? "text-muted hover:bg-soft"
+                              : "font-semibold text-ink hover:bg-soft"
+                    }`}
                   >
+                    <span>{cell.day}</span>
                     <span
-                      className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-medium transition-colors ${
-                        isSelected
-                          ? "bg-[#C2410C] font-bold text-white"
-                          : isToday
-                          ? "border border-[#EA580C] bg-orange-50 font-bold text-[#9A3412]"
-                          : cell.inMonth
-                          ? "text-[#1C1917] hover:bg-[#F5F1EC]"
-                          : "text-[#A8A29E] hover:bg-[#FAF8F6]"
-                      }`}
-                    >
-                      {cell.day}
-                    </span>
-                    <span
-                      className={`mt-0.5 h-1 w-1 rounded-full ${
-                        hasEvent ? "bg-[#EA580C]" : "bg-transparent"
+                      aria-hidden="true"
+                      className={`mt-0.5 h-1.5 w-1.5 rounded-full ${
+                        dotKind === "scheduled"
+                          ? "bg-[#17110c]"
+                          : dotKind === "pending"
+                            ? "bg-pending"
+                            : "bg-transparent"
                       }`}
                     />
                   </button>
@@ -1034,87 +1009,91 @@ export function KalenderKaryawanPage() {
             </div>
           </section>
 
-          {/* 2. Acara Hari Ini (Compact List: orange dot + title + time) */}
-          <section className="rounded-xl border border-[#E7E0D8] bg-white p-4 shadow-xs">
+          <section className="rounded-[18px] border border-line bg-card p-4">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-[#1C1917]">
-                {selectedDateKey === todayKey ? "Acara hari ini" : "Agenda tanggal"}
+              <h2 className="text-[15px] font-extrabold text-ink">
+                {selectedDateKey === todayKey
+                  ? "Acara hari ini"
+                  : "Agenda tanggal"}
               </h2>
-              <span className="text-xs font-medium text-[#78716C]">
+              <span className="text-xs font-semibold text-muted">
                 {formatFullDateLabel(selectedDateKey)}
               </span>
             </div>
 
             {loading ? (
-              <p className="mt-3 text-xs text-[#78716C]">Memuat agenda...</p>
+              <p className="mt-3 text-xs text-muted">Memuat agenda...</p>
             ) : selectedDateSchedules.length === 0 ? (
-              <p className="mt-3 rounded-lg border border-dashed border-[#E7E0D8] bg-[#FAF8F6] px-3 py-3 text-center text-xs text-[#78716C]">
+              <p className="mt-3 rounded-[12px] border border-dashed border-line bg-field px-3 py-3 text-center text-xs text-muted">
                 Tidak ada jadwal pada tanggal ini.
               </p>
             ) : (
-              <ul className="mt-2.5 divide-y divide-[#F1ECE6]">
-                {selectedDateSchedules.map((item) => {
-                  const isPending = item.status === "pending";
-                  return (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        onClick={() => handleScheduleClick(item)}
-                        className="flex w-full cursor-pointer items-start gap-2.5 rounded-md px-1.5 py-2 text-left transition-colors hover:bg-[#FAF8F6]"
-                      >
-                        <span
-                          className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
-                            isPending ? "bg-amber-500" : "bg-[#EA580C]"
-                          }`}
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-xs font-semibold text-[#1C1917]">
-                            {item.title}
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-[#78716C]">
-                            {formatTimeWIB(item.planned_start)} -{" "}
-                            {formatTimeWIB(item.planned_end)} WIB · {item.client_location}
-                          </p>
-                        </div>
-                      </button>
-                    </li>
-                  );
-                })}
+              <ul className="mt-2.5 divide-y divide-line">
+                {selectedDateSchedules.map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      onClick={() => handleScheduleClick(item)}
+                      className="flex min-h-[44px] w-full items-start gap-2.5 rounded-[10px] px-2 py-2 text-left transition-colors hover:bg-soft"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-[3px]"
+                        style={{
+                          backgroundColor:
+                            item.status === "pending"
+                              ? "var(--pending)"
+                              : getCategoryColor(item.category),
+                        }}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-bold text-ink">
+                          {item.title}
+                        </p>
+                        <p className="mt-0.5 truncate text-[11px] text-muted">
+                          {formatTimeWIB(item.planned_start)} -{" "}
+                          {formatTimeWIB(item.planned_end)} WIB ·{" "}
+                          {item.client_location}
+                        </p>
+                      </div>
+                    </button>
+                  </li>
+                ))}
               </ul>
             )}
           </section>
 
-          {/* 3. Rincian Waktu · Minggu Ini */}
-          <section className="rounded-xl border border-[#E7E0D8] bg-white p-4 shadow-xs">
+          <section className="rounded-[18px] border border-line bg-card p-4">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-[#1C1917]">
+              <h2 className="text-[15px] font-extrabold text-ink">
                 Rincian waktu · Minggu ini
               </h2>
-              <span className="text-xs font-bold text-[#C2410C]">
+              <span className="text-xs font-extrabold text-pr-text">
                 {weeklyCategoryBreakdown.totalHours} jam
               </span>
             </div>
 
             {weeklyCategoryBreakdown.items.length === 0 ? (
-              <p className="mt-3 text-xs text-[#78716C]">
+              <p className="mt-3 text-xs text-muted">
                 Belum ada jam kerja terjadwal pada minggu ini.
               </p>
             ) : (
-              <div className="mt-3 space-y-2.5">
+              <div className="mt-3 space-y-3">
                 {weeklyCategoryBreakdown.items.map((row) => (
                   <div key={row.category}>
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-[#1C1917]">
-                        {row.category}
-                      </span>
-                      <span className="font-medium text-[#57534E]">
+                      <span className="font-bold text-ink">{row.category}</span>
+                      <span className="font-semibold text-muted">
                         {row.hours} jam
                       </span>
                     </div>
-                    <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#F5F1EC]">
+                    <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-soft">
                       <div
-                        className="h-full rounded-full bg-[#F97316]"
-                        style={{ width: `${row.percent}%` }}
+                        className="pas-bar-grow h-full rounded-full"
+                        style={{
+                          width: `${row.percent}%`,
+                          backgroundColor: getCategoryColor(row.category),
+                        }}
                       />
                     </div>
                   </div>
@@ -1123,6 +1102,299 @@ export function KalenderKaryawanPage() {
             )}
           </section>
         </aside>
+
+        <div className="order-1 min-w-0 xl:order-2">
+          {activeView === "week" && (
+            <>
+              <section className="hidden overflow-hidden rounded-[18px] border border-line bg-card p-4 md:block sm:p-5">
+                {loading ? (
+                  <LoadingCardSkeleton
+                    rows={5}
+                    label="Memuat jadwal kalender mingguan..."
+                  />
+                ) : (
+                  <>
+                    <div className="overflow-x-auto">
+                      <div className="min-w-[680px]">
+                        <div className="grid grid-cols-[52px_repeat(7,minmax(0,1fr))] gap-2 pb-3">
+                          <div className="flex items-center justify-center text-[11px] font-bold text-muted">
+                            WIB
+                          </div>
+                          {weekDates.map((dateKey, idx) => {
+                            const dt = parseDateKey(dateKey);
+                            const isToday = dateKey === todayKey;
+                            const isSelected = dateKey === selectedDateKey;
+                            return (
+                              <button
+                                key={dateKey}
+                                type="button"
+                                onClick={() => setSelectedDateKey(dateKey)}
+                                className={`min-h-[44px] rounded-[12px] px-1 py-2 text-center text-xs font-bold transition-colors ${
+                                  isToday
+                                    ? "bg-pr text-ink"
+                                    : isSelected
+                                      ? "border border-pr bg-soft text-ink"
+                                      : "bg-soft text-ink hover:bg-sb1"
+                                }`}
+                              >
+                                {DAY_SHORT[idx]} {dt.getUTCDate()}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="relative grid grid-cols-[52px_repeat(7,minmax(0,1fr))] gap-2">
+                          <div>
+                            {HOURS.map((hour) => (
+                              <div
+                                key={hour}
+                                style={{ height: `${HOUR_HEIGHT}px` }}
+                                className="pr-2 pt-1 text-right text-[11px] font-semibold text-muted"
+                              >
+                                {pad2(hour)}:00
+                              </div>
+                            ))}
+                          </div>
+
+                          {weekDates.map((dateKey) => {
+                            const dayEvents = calendarSchedules.filter((s) =>
+                              scheduleOccursOnDate(s, dateKey)
+                            );
+                            const isToday = dateKey === todayKey;
+
+                            return (
+                              <div
+                                key={dateKey}
+                                style={{
+                                  height: `${HOURS.length * HOUR_HEIGHT}px`,
+                                  backgroundImage: `repeating-linear-gradient(var(--line) 0 1px, transparent 1px ${HOUR_HEIGHT}px)`,
+                                }}
+                                className={`relative rounded-[12px] ${
+                                  isToday ? "bg-field" : "bg-card"
+                                }`}
+                              >
+                                {dayEvents.map((ev) => {
+                                  const startKey = getWibDateKey(
+                                    ev.planned_start
+                                  );
+                                  const endKey =
+                                    getWibDateKey(ev.planned_end) || startKey;
+                                  const rawStartMin =
+                                    startKey === dateKey
+                                      ? getWibMinutesOfDay(ev.planned_start)
+                                      : GRID_START_MIN;
+                                  const rawEndMin =
+                                    endKey === dateKey
+                                      ? getWibMinutesOfDay(ev.planned_end)
+                                      : GRID_END_MIN;
+
+                                  const clampedStart = Math.max(
+                                    GRID_START_MIN,
+                                    Math.min(GRID_END_MIN - 30, rawStartMin)
+                                  );
+                                  const clampedEnd = Math.max(
+                                    clampedStart + 45,
+                                    Math.min(GRID_END_MIN, rawEndMin)
+                                  );
+
+                                  const topPx =
+                                    ((clampedStart - GRID_START_MIN) / 60) *
+                                    HOUR_HEIGHT;
+                                  const heightPx = Math.max(
+                                    48,
+                                    ((clampedEnd - clampedStart) / 60) *
+                                      HOUR_HEIGHT -
+                                      4
+                                  );
+
+                                  const isPending = ev.status === "pending";
+                                  const eventColor = isPending
+                                    ? "var(--pending)"
+                                    : getCategoryColor(ev.category);
+
+                                  return (
+                                    <button
+                                      key={`${ev.id}-${dateKey}`}
+                                      type="button"
+                                      onClick={() => handleScheduleClick(ev)}
+                                      style={
+                                        {
+                                          top: `${topPx + 2}px`,
+                                          height: `${heightPx}px`,
+                                          "--event-color": eventColor,
+                                        } as React.CSSProperties
+                                      }
+                                      title={`${ev.title} (${formatTimeWIB(
+                                        ev.planned_start
+                                      )} - ${formatTimeWIB(ev.planned_end)})`}
+                                      className="pas-event-chip absolute inset-x-0.5 z-10 flex flex-col items-start justify-start overflow-hidden rounded-[10px] px-2 py-1.5 text-left transition-transform hover:-translate-y-0.5"
+                                    >
+                                      <span className="line-clamp-2 w-full text-xs font-extrabold leading-tight text-ink">
+                                        {ev.title}
+                                      </span>
+                                      <span className="mt-0.5 text-[11px] font-semibold text-ink/85">
+                                        {formatTimeWIB(ev.planned_start)} -{" "}
+                                        {formatTimeWIB(ev.planned_end)}
+                                      </span>
+                                      {isPending && (
+                                        <span className="mt-0.5 text-[10px] font-bold text-wat">
+                                          Menunggu
+                                        </span>
+                                      )}
+                                      {heightPx >= 86 && !isPending && (
+                                        <span className="mt-0.5 w-full truncate text-[10px] text-muted">
+                                          {ev.client_location}
+                                        </span>
+                                      )}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-xs text-muted">
+                      <span>
+                        Klik jadwal disetujui untuk menandai pekerjaan selesai.
+                      </span>
+                      <span>{calendarSchedules.length} jadwal aktif</span>
+                    </div>
+                  </>
+                )}
+              </section>
+
+              <div className="md:hidden">{agendaSection}</div>
+            </>
+          )}
+
+          {activeView === "month" && (
+            <section className="rounded-[18px] border border-line bg-card p-4 sm:p-5">
+              {loading ? (
+                <LoadingCardSkeleton rows={5} label="Memuat kalender bulan..." />
+              ) : (
+                <>
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <h2 className="text-base font-extrabold text-ink">
+                      {MONTH_NAMES[miniMonth.month]} {miniMonth.year}
+                    </h2>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label="Bulan sebelumnya"
+                        onClick={() => shiftMiniMonth(-1)}
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-line bg-card text-ink hover:bg-soft"
+                      >
+                        <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Bulan berikutnya"
+                        onClick={() => shiftMiniMonth(1)}
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-line bg-card text-ink hover:bg-soft"
+                      >
+                        <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-7 gap-1 text-center">
+                    {DAY_SHORT.map((d) => (
+                      <div
+                        key={d}
+                        className="py-1.5 text-[11px] font-bold text-muted"
+                      >
+                        {d}
+                      </div>
+                    ))}
+                    {miniGrid.map((cell) => {
+                      const dayEvents = calendarSchedules.filter((s) =>
+                        scheduleOccursOnDate(s, cell.key)
+                      );
+                      const isToday = cell.key === todayKey;
+                      const isSelected = cell.key === selectedDateKey;
+                      return (
+                        <div
+                          key={cell.key}
+                          className={`min-h-[54px] rounded-[12px] border p-1 text-left transition-colors sm:min-h-[92px] sm:p-1.5 ${
+                            isSelected
+                              ? "border-pr bg-soft/60"
+                              : cell.inMonth
+                                ? "border-line bg-card"
+                                : "border-line/50 bg-field"
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setSelectedDateKey(cell.key)}
+                            aria-label={`Tanggal ${formatFullDateLabel(cell.key)}, ${dayEvents.length} jadwal`}
+                            className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
+                              isToday
+                                ? "bg-pr text-ink"
+                                : cell.inMonth
+                                  ? "text-ink hover:bg-soft"
+                                  : "text-out-month"
+                            }`}
+                          >
+                            {cell.day}
+                          </button>
+
+                          <div className="mt-1 hidden space-y-1 sm:block">
+                            {dayEvents.slice(0, 2).map((ev) => (
+                              <button
+                                key={`${cell.key}-${ev.id}`}
+                                type="button"
+                                onClick={() => handleScheduleClick(ev)}
+                                style={
+                                  {
+                                    "--event-color":
+                                      ev.status === "pending"
+                                        ? "var(--pending)"
+                                        : getCategoryColor(ev.category),
+                                  } as React.CSSProperties
+                                }
+                                className="pas-event-chip block w-full truncate rounded-[6px] px-1.5 py-0.5 text-left text-[11px] font-bold"
+                              >
+                                {ev.title}
+                              </button>
+                            ))}
+                            {dayEvents.length > 2 && (
+                              <span className="block px-1 text-[10px] font-bold text-muted">
+                                +{dayEvents.length - 2} lagi
+                              </span>
+                            )}
+                          </div>
+
+                          {dayEvents.length > 0 && (
+                            <div className="mt-1 flex justify-center gap-0.5 sm:hidden">
+                              {dayEvents.slice(0, 3).map((ev) => (
+                                <span
+                                  key={`${cell.key}-dot-${ev.id}`}
+                                  aria-hidden="true"
+                                  className="h-1.5 w-1.5 rounded-full"
+                                  style={{
+                                    backgroundColor:
+                                      ev.status === "pending"
+                                        ? "var(--pending)"
+                                        : getCategoryColor(ev.category),
+                                  }}
+                                />
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </section>
+          )}
+
+          {activeView === "agenda" && agendaSection}
+        </div>
       </div>
 
       {/* Modal W4: Tandai Pekerjaan Selesai */}
@@ -1138,17 +1410,35 @@ export function KalenderKaryawanPage() {
       >
         {completingItem && (
           <form onSubmit={handleCompleteSchedule} className="space-y-4">
-            <div className="rounded-lg border border-[#E7E0D8] bg-[#FAF8F6] px-3.5 py-2.5 text-xs text-[#57534E]">
-              <span className="font-semibold text-[#1C1917]">Jadwal rencana: </span>
-              {formatDateTimeWIB(completingItem.planned_start)} -{" "}
-              {formatDateTimeWIB(completingItem.planned_end)}
+            <div className="flex items-center gap-3 rounded-[14px] border border-line bg-field p-3">
+              <MascotSprite frame="m24" size="sm" />
+              <div className="min-w-0 flex-1 text-xs text-muted">
+                <p className="font-bold text-ink">Jadwal rencana</p>
+                <p className="mt-0.5">
+                  {formatDateTimeWIB(completingItem.planned_start)} -{" "}
+                  {formatDateTimeWIB(completingItem.planned_end)}
+                </p>
+              </div>
             </div>
+
+            {completeError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-[12px] bg-err px-3.5 py-2.5 text-xs font-semibold text-nt"
+              >
+                <AlertCircle
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>{completeError}</span>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label
                   htmlFor="cal-actual-start"
-                  className="block text-xs font-semibold text-[#1C1917]"
+                  className="block text-xs font-bold text-ink"
                 >
                   Waktu mulai aktual (WIB)
                 </label>
@@ -1158,13 +1448,13 @@ export function KalenderKaryawanPage() {
                   required
                   value={actualStart}
                   onChange={(e) => setActualStart(e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-[#D6CCC2] bg-white px-3 py-2 text-sm text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
+                  className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
                 />
               </div>
               <div>
                 <label
                   htmlFor="cal-actual-end"
-                  className="block text-xs font-semibold text-[#1C1917]"
+                  className="block text-xs font-bold text-ink"
                 >
                   Waktu selesai aktual (WIB)
                 </label>
@@ -1174,17 +1464,21 @@ export function KalenderKaryawanPage() {
                   required
                   value={actualEnd}
                   onChange={(e) => setActualEnd(e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-[#D6CCC2] bg-white px-3 py-2 text-sm text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
+                  className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
                 />
               </div>
             </div>
 
             {completeDiffInfo.overdueMs > 0 && (
-              <div className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+              <div className="flex items-start gap-2.5 rounded-[12px] bg-warn px-3.5 py-2.5 text-xs text-wat">
+                <AlertTriangle
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  aria-hidden="true"
+                />
                 <div>
-                  <p className="font-semibold">
-                    Selesai melewati rencana ({formatOverdueDuration(completeDiffInfo.overdueMs)})
+                  <p className="font-bold">
+                    Selesai melewati rencana (
+                    {formatOverdueDuration(completeDiffInfo.overdueMs)})
                   </p>
                   <p className="mt-0.5">
                     Mohon cantumkan alasan perubahan waktu aktual di bawah ini.
@@ -1197,7 +1491,7 @@ export function KalenderKaryawanPage() {
               <div>
                 <label
                   htmlFor="cal-change-reason"
-                  className="block text-xs font-semibold text-[#1C1917]"
+                  className="block text-xs font-bold text-ink"
                 >
                   Alasan perubahan *
                 </label>
@@ -1208,15 +1502,15 @@ export function KalenderKaryawanPage() {
                   value={changeReason}
                   onChange={(e) => setChangeReason(e.target.value)}
                   placeholder="Contoh: Menunggu akses ruang server dari PIC klien"
-                  className="mt-1.5 w-full rounded-lg border border-[#D6CCC2] bg-white px-3 py-2 text-sm text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
+                  className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
                 />
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E7E0D8] pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
               <Link
                 to="/karyawan/laporan-kerja"
-                className="text-xs font-semibold text-[#C2410C] hover:underline"
+                className="inline-flex min-h-[44px] items-center text-xs font-bold text-pr-text hover:underline"
               >
                 Buka halaman Work Report
               </Link>
@@ -1224,14 +1518,14 @@ export function KalenderKaryawanPage() {
                 <button
                   type="button"
                   onClick={() => setCompletingItem(null)}
-                  className="cursor-pointer rounded-lg border border-[#D6CCC2] bg-white px-3.5 py-2 text-xs font-semibold text-[#1C1917] hover:bg-[#F5F1EC]"
+                  className="min-h-[44px] rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={submittingComplete}
-                  className="cursor-pointer rounded-lg bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#9A3412] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="min-h-[44px] rounded-[12px] bg-pr px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-pr-hover disabled:opacity-50"
                 >
                   {submittingComplete
                     ? "Menyimpan..."
@@ -1259,8 +1553,24 @@ export function KalenderKaryawanPage() {
             onSubmit={(e) => void handleUpdateAndResubmit(true, e)}
             className="space-y-3.5"
           >
+            {editError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-[12px] bg-err px-3.5 py-2.5 text-xs font-semibold text-nt"
+              >
+                <AlertCircle
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>{editError}</span>
+              </div>
+            )}
+
             <div>
-              <label htmlFor="edit-title" className="block text-xs font-semibold text-[#1C1917]">
+              <label
+                htmlFor="edit-title"
+                className="block text-xs font-bold text-ink"
+              >
                 Nama Pekerjaan
               </label>
               <input
@@ -1269,13 +1579,16 @@ export function KalenderKaryawanPage() {
                 required
                 value={editTitle}
                 onChange={(e) => setEditTitle(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[#D6CCC2] bg-white px-3 py-2 text-sm text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
+                className="mt-1 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
               />
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label htmlFor="edit-loc" className="block text-xs font-semibold text-[#1C1917]">
+                <label
+                  htmlFor="edit-loc"
+                  className="block text-xs font-bold text-ink"
+                >
                   Klien / Lokasi
                 </label>
                 <input
@@ -1284,27 +1597,37 @@ export function KalenderKaryawanPage() {
                   required
                   value={editLocation}
                   onChange={(e) => setEditLocation(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[#D6CCC2] bg-white px-3 py-2 text-sm text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
+                  className="mt-1 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
                 />
               </div>
               <div>
-                <label htmlFor="edit-cat" className="block text-xs font-semibold text-[#1C1917]">
+                <label
+                  htmlFor="edit-cat"
+                  className="block text-xs font-bold text-ink"
+                >
                   Kategori
                 </label>
-                <input
+                <select
                   id="edit-cat"
-                  type="text"
-                  required
                   value={editCategory}
                   onChange={(e) => setEditCategory(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[#D6CCC2] bg-white px-3 py-2 text-sm text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
-                />
+                  className="mt-1 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
+                >
+                  {EDIT_CATEGORIES.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label htmlFor="edit-start" className="block text-xs font-semibold text-[#1C1917]">
+                <label
+                  htmlFor="edit-start"
+                  className="block text-xs font-bold text-ink"
+                >
                   Mulai (WIB)
                 </label>
                 <input
@@ -1313,11 +1636,14 @@ export function KalenderKaryawanPage() {
                   required
                   value={editStart}
                   onChange={(e) => setEditStart(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[#D6CCC2] bg-white px-3 py-2 text-sm text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
+                  className="mt-1 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
                 />
               </div>
               <div>
-                <label htmlFor="edit-end" className="block text-xs font-semibold text-[#1C1917]">
+                <label
+                  htmlFor="edit-end"
+                  className="block text-xs font-bold text-ink"
+                >
                   Selesai (WIB)
                 </label>
                 <input
@@ -1326,13 +1652,16 @@ export function KalenderKaryawanPage() {
                   required
                   value={editEnd}
                   onChange={(e) => setEditEnd(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[#D6CCC2] bg-white px-3 py-2 text-sm text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
+                  className="mt-1 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="edit-desc" className="block text-xs font-semibold text-[#1C1917]">
+              <label
+                htmlFor="edit-desc"
+                className="block text-xs font-bold text-ink"
+              >
                 Deskripsi
               </label>
               <textarea
@@ -1340,23 +1669,23 @@ export function KalenderKaryawanPage() {
                 rows={2}
                 value={editDesc}
                 onChange={(e) => setEditDesc(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[#D6CCC2] bg-white px-3 py-2 text-sm text-[#1C1917] focus:border-[#EA580C] focus:outline-none"
+                className="mt-1 w-full rounded-[12px] border border-line bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
               />
             </div>
 
-            <div className="flex flex-wrap justify-end gap-2 border-t border-[#E7E0D8] pt-3">
+            <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-3">
               <button
                 type="button"
                 disabled={savingEdit}
                 onClick={() => void handleUpdateAndResubmit(false)}
-                className="cursor-pointer rounded-lg border border-[#D6CCC2] bg-white px-3.5 py-2 text-xs font-semibold text-[#1C1917] hover:bg-[#F5F1EC] disabled:opacity-50"
+                className="min-h-[44px] rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft disabled:opacity-50"
               >
                 Simpan sebagai Draft
               </button>
               <button
                 type="submit"
                 disabled={savingEdit}
-                className="cursor-pointer rounded-lg bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#9A3412] disabled:opacity-50"
+                className="min-h-[44px] rounded-[12px] bg-pr px-4 py-2 text-xs font-bold text-ink hover:bg-pr-hover disabled:opacity-50"
               >
                 {savingEdit ? "Menyimpan..." : "Simpan & Kirim Ulang"}
               </button>
@@ -1383,21 +1712,21 @@ export function KalenderKaryawanPage() {
                 {statusMeta(detailItem.status).label}
               </StatusPill>
             </div>
-            <div className="space-y-1 rounded-lg border border-[#E7E0D8] bg-[#FAF8F6] p-3 text-xs text-[#57534E]">
+            <div className="space-y-2 rounded-[14px] border border-line bg-field p-3.5 text-xs text-muted">
               <p>
-                <strong className="text-[#1C1917]">Waktu rencana:</strong>{" "}
+                <strong className="text-ink">Waktu rencana:</strong>{" "}
                 {formatDateTimeWIB(detailItem.planned_start)} -{" "}
                 {formatDateTimeWIB(detailItem.planned_end)}
               </p>
               {detailItem.actual_start && detailItem.actual_end && (
                 <p>
-                  <strong className="text-[#1C1917]">Waktu aktual:</strong>{" "}
+                  <strong className="text-ink">Waktu aktual:</strong>{" "}
                   {formatDateTimeWIB(detailItem.actual_start)} -{" "}
                   {formatDateTimeWIB(detailItem.actual_end)}
                 </p>
               )}
               {detailItem.description && (
-                <p className="pt-1 text-[#1C1917]">{detailItem.description}</p>
+                <p className="pt-1 text-ink">{detailItem.description}</p>
               )}
             </div>
 
@@ -1405,16 +1734,17 @@ export function KalenderKaryawanPage() {
               <button
                 type="button"
                 onClick={() => setDetailItem(null)}
-                className="cursor-pointer rounded-lg border border-[#D6CCC2] bg-white px-3.5 py-2 text-xs font-semibold text-[#1C1917] hover:bg-[#F5F1EC]"
+                className="min-h-[44px] rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft"
               >
                 Tutup
               </button>
               {detailItem.status === "completed" && (
                 <Link
                   to="/karyawan/laporan-kerja"
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#9A3412]"
+                  state={{ completedScheduleId: detailItem.id }}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] bg-pr px-4 py-2 text-xs font-bold text-ink hover:bg-pr-hover"
                 >
-                  <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                  <FileText className="h-4 w-4" aria-hidden="true" />
                   Buka Work Report
                 </Link>
               )}

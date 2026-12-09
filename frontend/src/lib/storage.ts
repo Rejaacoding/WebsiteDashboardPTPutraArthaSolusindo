@@ -34,7 +34,6 @@ export function peekCachedSignedUrl(bucket: PrivateBucket, path: string): string
 }
 
 function setCachedSignedUrl(bucket: PrivateBucket, path: string, url: string): void {
-  // Bound cache size to prevent unbounded memory growth during long sessions.
   if (signedUrlMemoryCache.size >= MAX_SIGNED_URL_CACHE_ENTRIES) {
     const oldestKey = signedUrlMemoryCache.keys().next().value;
     if (oldestKey) {

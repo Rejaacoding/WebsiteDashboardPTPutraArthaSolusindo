@@ -44,6 +44,7 @@ export function PrivateThumbnailGrid({
   });
 
   const inFlightRef = useRef<Set<string>>(new Set());
+  // Stabilize array prop dependency so parent re-renders do not retrigger signed URL fetches.
   const pathsKey = useMemo(() => paths.join("|"), [paths]);
 
   const loadSignedUrl = useCallback(
@@ -85,8 +86,9 @@ export function PrivateThumbnailGrid({
     const currentPaths = pathsKey ? pathsKey.split("|") : [];
     for (const path of currentPaths) {
       if (isPdfPath(path)) continue;
+      if (peekCachedSignedUrl(bucket, path)) continue;
       const existing = entries[path];
-      if (!existing || (existing.status === "loading" && !inFlightRef.current.has(`${bucket}:${path}`))) {
+      if (!existing && !inFlightRef.current.has(`${bucket}:${path}`)) {
         void loadSignedUrl(path);
       }
     }
@@ -112,7 +114,7 @@ export function PrivateThumbnailGrid({
               <button
                 type="button"
                 onClick={() => void openPrivateAttachment(bucket, path)}
-                className="flex h-full w-full flex-col items-center justify-center gap-2 bg-field p-3 text-center transition-colors hover:bg-soft"
+                className="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-2 bg-field p-3 text-center transition-colors hover:bg-soft"
               >
                 <FileText className="h-7 w-7 text-pr-text" aria-hidden="true" />
                 <span className="line-clamp-2 break-all text-xs font-bold text-ink">
@@ -135,7 +137,7 @@ export function PrivateThumbnailGrid({
                 type="button"
                 onClick={() => void openPrivateAttachment(bucket, path)}
                 aria-label={`Buka lampiran ${filename}`}
-                className="relative h-full w-full overflow-hidden bg-field focus-visible:outline-offset-[-3px]"
+                className="relative h-full w-full cursor-pointer overflow-hidden bg-field focus-visible:outline-offset-[-3px]"
               >
                 <img
                   src={entry.url}
@@ -166,7 +168,7 @@ export function PrivateThumbnailGrid({
                   <button
                     type="button"
                     onClick={() => void loadSignedUrl(path)}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-1 rounded-[10px] border border-nt/25 bg-card px-2.5 py-1 text-[11px] font-bold text-nt hover:bg-err"
+                    className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-1 rounded-[10px] border border-nt/25 bg-card px-2.5 py-1 text-[11px] font-bold text-nt hover:bg-err"
                   >
                     <RefreshCw className="h-3 w-3" aria-hidden="true" />
                     <span>Coba lagi</span>
@@ -174,7 +176,7 @@ export function PrivateThumbnailGrid({
                   <button
                     type="button"
                     onClick={() => void openPrivateAttachment(bucket, path)}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-1 rounded-[10px] border border-line bg-card px-2.5 py-1 text-[11px] font-bold text-ink hover:bg-soft"
+                    className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-1 rounded-[10px] border border-line bg-card px-2.5 py-1 text-[11px] font-bold text-ink hover:bg-soft"
                   >
                     <span>Buka file</span>
                   </button>
@@ -187,7 +189,7 @@ export function PrivateThumbnailGrid({
                 type="button"
                 onClick={() => onRemove(path)}
                 aria-label={`Hapus lampiran ${filename}`}
-                className="absolute right-1.5 top-1.5 inline-flex h-11 w-11 items-center justify-center rounded-full border border-line bg-card/95 text-ink shadow-sm transition-colors hover:bg-err hover:text-nt"
+                className="absolute right-1.5 top-1.5 inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-line bg-card/95 text-ink shadow-sm transition-colors hover:bg-err hover:text-nt"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>

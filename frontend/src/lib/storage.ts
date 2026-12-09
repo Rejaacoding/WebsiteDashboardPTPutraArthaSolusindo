@@ -4,6 +4,7 @@ export type PrivateBucket = "receipts-and-reports" | "transfer-proofs";
 export type PrivateFolder = "reports" | "receipts" | "transfers";
 
 const SIGNED_URL_MEMORY_TTL_MS = 5 * 60 * 1000;
+const MAX_SIGNED_URL_CACHE_ENTRIES = 200;
 const IMAGE_COMPRESS_THRESHOLD_BYTES = 400 * 1024;
 const IMAGE_MAX_DIMENSION = 1600;
 
@@ -15,6 +16,7 @@ interface CachedUrlEntry {
 const signedUrlMemoryCache = new Map<string, CachedUrlEntry>();
 const inflightSignedUrlRequests = new Map<string, Promise<string | null>>();
 
+// Keyed by session token so switching accounts never exposes cached signed URLs across roles.
 function getCacheKey(bucket: PrivateBucket, path: string): string {
   const token = getStoredToken() || "anon";
   return `${token}:${bucket}:${path}`;
@@ -32,6 +34,13 @@ export function peekCachedSignedUrl(bucket: PrivateBucket, path: string): string
 }
 
 function setCachedSignedUrl(bucket: PrivateBucket, path: string, url: string): void {
+  // Bound cache size to prevent unbounded memory growth during long sessions.
+  if (signedUrlMemoryCache.size >= MAX_SIGNED_URL_CACHE_ENTRIES) {
+    const oldestKey = signedUrlMemoryCache.keys().next().value;
+    if (oldestKey) {
+      signedUrlMemoryCache.delete(oldestKey);
+    }
+  }
   const key = getCacheKey(bucket, path);
   signedUrlMemoryCache.set(key, {
     url,
@@ -48,7 +57,9 @@ function readFileAsDataUrl(file: File): Promise<string> {
   });
 }
 
-async function optimizeImageDataUrl(file: File): Promise<{ dataUrl: string; mimeType: string; filename: string }> {
+async function optimizeImageDataUrl(
+  file: File
+): Promise<{ dataUrl: string; mimeType: string; filename: string }> {
   const fallback = async () => ({
     dataUrl: await readFileAsDataUrl(file),
     mimeType: file.type,

@@ -22,7 +22,7 @@ Aplikasi web internal PT Putra Artha Solusindo untuk memindahkan pencatatan oper
 | Penyelesaian & Work Report (W4, W5) | Selesai | Input tanggal/jam selesai aktual + alasan perubahan, kunci akses Work Report sebelum W4 selesai, draft & kirim final wajib minimal 1 foto privat |
 | Klaim Multi-Item & Transfer (W6-W10) | Selesai | Nomor klaim otomatis (`KLM-YYYY-XXXX`), unggah struk privat, revisi saat ditolak, verifikasi centang parsial di server, unggah bukti transfer, dan penguncian permanen status `claimed` via API & trigger PostgreSQL |
 | Keamanan Storage Privat | Selesai | Validasi magic bytes (JPEG, PNG, WEBP, PDF), batas 3 MB, RBAC bucket, dan akses baca via signed URL berumur pendek |
-| Kualitas, Testing & CI/CD | Selesai | Unit test backend Vitest (V8 Coverage), 8/8 alur E2E produksi lulus, GitHub Actions CI aktif, dokumen QA & ADR lengkap |
+| Kualitas, Testing & CI/CD | Selesai | 52 unit test backend Vitest (75,46% line coverage), 8/8 alur E2E produksi lulus, GitHub Actions CI aktif, dokumen QA & ADR lengkap |
 | Modul Cuti (W3) | Ditunda | Disembunyikan sementara sesuai prioritas non-cuti hingga aturan hari kerja dan kuota cuti dikonfirmasi kantor |
 
 ## Penjelasan Layar & Modul (W1 sampai W10 + W11)
@@ -45,14 +45,15 @@ Penomoran layar W1 hingga W11 mengacu pada alur bisnis operasional Karyawan dan 
 ## Daftar Akun Terdaftar
 Informasi kata sandi akun demo tersedia langsung pada halaman login aplikasi dan tidak dicantumkan di repositori ini.
 
-| Email | Peran |
-| :--- | :--- |
-| `hanif@pas.local` | Direktur |
-| `adit@pas.local` | Karyawan |
-| `reza@pas.local` | Karyawan |
-| `damar@pas.local` | Karyawan |
-| `izzani@pas.local` | Karyawan |
-| `yogi@pas.local` | Karyawan |
+| Email | Peran | Jabatan |
+| :--- | :--- | :--- |
+| `hanif@pas.local` | Direktur | Direktur |
+| `topan@pas.local` | Direktur | Direktur |
+| `izzani@pas.local` | Karyawan | Presales Engineer |
+| `adit@pas.local` | Karyawan | Technician |
+| `yogi@pas.local` | Karyawan | Administrasi |
+| `damar@pas.local` | Karyawan | Magang |
+| `reza@pas.local` | Karyawan | Magang |
 
 ## Menjalankan Proyek Secara Lokal
 1. **Backend:** masuk ke folder `backend`, salin `.env.example` menjadi `.env`, jalankan `npm install`, lalu `npm run dev`.

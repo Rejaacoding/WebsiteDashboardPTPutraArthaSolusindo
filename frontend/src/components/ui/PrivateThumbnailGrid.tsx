@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertCircle, ExternalLink, FileText, RefreshCw, X } from "lucide-react";
 import {
   getPrivateAttachmentUrl,
   openPrivateAttachment,
+  peekCachedSignedUrl,
   type PrivateBucket,
 } from "../../lib/storage";
 
@@ -31,74 +32,74 @@ export function PrivateThumbnailGrid({
   onRemove?: (path: string) => void;
   uploadSlot?: ReactNode;
 }) {
-  const [entries, setEntries] = useState<Record<string, ThumbnailEntry>>({});
+  const [entries, setEntries] = useState<Record<string, ThumbnailEntry>>(() => {
+    const initial: Record<string, ThumbnailEntry> = {};
+    for (const path of paths) {
+      const cachedUrl = peekCachedSignedUrl(bucket, path);
+      if (cachedUrl) {
+        initial[path] = { status: "ready", url: cachedUrl };
+      }
+    }
+    return initial;
+  });
+
+  const inFlightRef = useRef<Set<string>>(new Set());
+  const pathsKey = useMemo(() => paths.join("|"), [paths]);
 
   const loadSignedUrl = useCallback(
     async (path: string) => {
+      const cacheKey = `${bucket}:${path}`;
+      if (inFlightRef.current.has(cacheKey)) return;
+
+      const cachedUrl = peekCachedSignedUrl(bucket, path);
+      if (cachedUrl) {
+        setEntries((prev) => ({
+          ...prev,
+          [path]: { status: "ready", url: cachedUrl },
+        }));
+        return;
+      }
+
+      inFlightRef.current.add(cacheKey);
       setEntries((prev) => ({
         ...prev,
         [path]: { status: "loading", url: null },
       }));
 
-      const signedUrl = await getPrivateAttachmentUrl(bucket, path);
-      setEntries((prev) => ({
-        ...prev,
-        [path]: signedUrl
-          ? { status: "ready", url: signedUrl }
-          : { status: "error", url: null },
-      }));
+      try {
+        const signedUrl = await getPrivateAttachmentUrl(bucket, path);
+        setEntries((prev) => ({
+          ...prev,
+          [path]: signedUrl
+            ? { status: "ready", url: signedUrl }
+            : { status: "error", url: null },
+        }));
+      } finally {
+        inFlightRef.current.delete(cacheKey);
+      }
     },
     [bucket]
   );
 
   useEffect(() => {
-    let active = true;
-
-    async function hydrateMissing() {
-      const missing = paths.filter((path) => !entries[path]);
-      if (missing.length === 0) return;
-
-      setEntries((prev) => {
-        const next = { ...prev };
-        for (const path of missing) {
-          if (!next[path]) {
-            next[path] = { status: "loading", url: null };
-          }
-        }
-        return next;
-      });
-
-      const resolved = await Promise.all(
-        missing.map(async (path) => ({
-          path,
-          url: await getPrivateAttachmentUrl(bucket, path),
-        }))
-      );
-
-      if (!active) return;
-
-      setEntries((prev) => {
-        const next = { ...prev };
-        for (const item of resolved) {
-          next[item.path] = item.url
-            ? { status: "ready", url: item.url }
-            : { status: "error", url: null };
-        }
-        return next;
-      });
+    const currentPaths = pathsKey ? pathsKey.split("|") : [];
+    for (const path of currentPaths) {
+      if (isPdfPath(path)) continue;
+      const existing = entries[path];
+      if (!existing || (existing.status === "loading" && !inFlightRef.current.has(`${bucket}:${path}`))) {
+        void loadSignedUrl(path);
+      }
     }
-
-    void hydrateMissing();
-
-    return () => {
-      active = false;
-    };
-  }, [bucket, paths, entries]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bucket, pathsKey, loadSignedUrl]);
 
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
       {paths.map((path, index) => {
-        const entry = entries[path] ?? { status: "loading", url: null };
+        const cachedUrl = peekCachedSignedUrl(bucket, path);
+        const entry: ThumbnailEntry = cachedUrl
+          ? { status: "ready", url: cachedUrl }
+          : entries[path] ?? { status: "loading", url: null };
         const filename = extractFilename(path);
         const isPdf = isPdfPath(path);
 
@@ -139,6 +140,7 @@ export function PrivateThumbnailGrid({
                 <img
                   src={entry.url}
                   alt={`Lampiran ${index + 1}: ${filename}`}
+                  decoding="async"
                   className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
                   onError={() =>
                     setEntries((prev) => ({

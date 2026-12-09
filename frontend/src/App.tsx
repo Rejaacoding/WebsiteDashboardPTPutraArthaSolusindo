@@ -108,7 +108,7 @@ export default function App() {
   }
 
   const defaultHome =
-    user.role === "karyawan" ? "/karyawan/kalender" : "/direktur/ringkasan";
+    user.role === "karyawan" ? "/karyawan/dashboard" : "/direktur/dashboard";
 
   return (
     <BrowserRouter>

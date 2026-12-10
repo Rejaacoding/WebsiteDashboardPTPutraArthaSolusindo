@@ -27,7 +27,7 @@ app.use((_req, res, next) => {
 });
 
 const defaultOrigins = [
-  "https://dashboard-ptpas.vercel.app",
+  "https://kantorptpas.vercel.app", "https://dashboard-ptpas.vercel.app",
   "http://localhost:5173",
 ];
 

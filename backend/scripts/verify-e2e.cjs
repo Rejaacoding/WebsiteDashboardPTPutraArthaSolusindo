@@ -29,7 +29,7 @@ dns.lookup = (hostname, options, callback) => {
 };
 
 const API_BASE = "https://pas-dashboard-backend.vercel.app";
-const WEB_BASE = "https://dashboard-ptpas.vercel.app";
+const WEB_BASE = "https://kantorptpas.vercel.app";
 
 const envPath = path.join(__dirname, "..", ".env");
 const raw = fs.readFileSync(envPath, "utf8").replace(/^\uFEFF/, "");
@@ -62,7 +62,7 @@ function assert(cond, msg) {
   try {
     assert((await fetch(WEB_BASE)).status === 200, "Frontend tidak merespons 200");
     assert((await fetch(`${API_BASE}/api-docs/`)).status === 200, "Swagger /api-docs tidak merespons 200");
-    console.log("[1/8 PASS] Frontend (dashboard-ptpas.vercel.app) & Swagger /api-docs 200 OK");
+    console.log("[1/8 PASS] Frontend (kantorptpas.vercel.app) & Swagger /api-docs 200 OK");
 
     const empLogin = await api("/api/auth/login", {
       method: "POST",

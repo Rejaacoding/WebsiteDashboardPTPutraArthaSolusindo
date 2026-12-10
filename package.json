@@ -1,21 +1,23 @@
 {
-  "name": "websitedashboardptputraarthasolusindo",
-  "version": "1.0.0",
-  "description": "This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.",
-  "main": "index.js",
+  "name": "kantor-pt-putra-artha-solusindo",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Sistem Operasional Internal PT Putra Artha Solusindo (Penjadwalan Kerja, Laporan Lapangan, dan Klaim Biaya Operasional).",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build:backend": "npm --prefix backend run build",
+    "build:frontend": "npm --prefix frontend run build",
+    "build": "npm run build:backend && npm run build:frontend",
+    "test": "npm --prefix backend exec -- vitest run",
+    "test:coverage": "npm --prefix backend exec -- vitest run --coverage",
+    "verify:e2e": "node backend/scripts/verify-e2e.cjs",
+    "audit:prod": "npm --prefix backend audit --omit=dev && npm --prefix frontend audit --omit=dev"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Rejaacoding/WebsiteDashboardPTPutraArthaSolusindo.git"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
-  "bugs": {
-    "url": "https://github.com/Rejaacoding/WebsiteDashboardPTPutraArthaSolusindo/issues"
-  },
-  "homepage": "https://github.com/Rejaacoding/WebsiteDashboardPTPutraArthaSolusindo#readme"
+  "license": "UNLICENSED",
+  "homepage": "https://kantorptpas.vercel.app"
 }

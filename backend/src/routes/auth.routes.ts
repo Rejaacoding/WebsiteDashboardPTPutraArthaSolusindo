@@ -128,7 +128,7 @@ router.post("/login", loginRateLimiter, async (req: Request, res: Response) => {
       full_name: fullName,
     },
     jwtSecret,
-    { expiresIn: "12h" }
+    { expiresIn: "7d" }
   );
 
   res.json({

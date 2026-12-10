@@ -14,6 +14,7 @@ import {
   calculateItemsTotal,
   confirmClaimTransfer,
   createClaim,
+  generateClaimNumber,
   listClaims,
   reviewClaim,
   reviseRejectedClaim,
@@ -28,6 +29,7 @@ function makeChain(result: unknown) {
   chain.eq = vi.fn(self);
   chain.like = vi.fn(self);
   chain.order = vi.fn(self);
+  chain.limit = vi.fn(self);
   chain.update = vi.fn(self);
   chain.insert = vi.fn(self);
   chain.delete = vi.fn(self);
@@ -330,6 +332,53 @@ describe("Multi-Item Expense Claims Service & Validation (AC-3 & AC-4)", () => {
         transfer_proof_path: "dir-1/transfers/bukti.png",
       });
       expect(res.data?.status).toBe("claimed");
+    });
+  });
+
+  describe("generateClaimNumber() & retry bentrok nomor klaim", () => {
+    it("melanjutkan dari nomor terbesar meski ada celah nomor yang terhapus", async () => {
+      const year = new Date().getFullYear();
+      claimDb.from.mockReturnValueOnce(
+        makeChain({ data: [{ claim_number: `KLM-${year}-0006` }], error: null })
+      );
+
+      const nextNumber = await generateClaimNumber();
+      expect(nextNumber).toBe(`KLM-${year}-0007`);
+    });
+
+    it("mengulang insert otomatis saat terjadi bentrok unique constraint (23505)", async () => {
+      const year = new Date().getFullYear();
+      claimDb.from
+        .mockReturnValueOnce(makeChain({ data: { full_name: "Adit" }, error: null }))
+        .mockReturnValueOnce(makeChain({ data: [{ claim_number: `KLM-${year}-0006` }], error: null }))
+        .mockReturnValueOnce(
+          makeChain({
+            data: null,
+            error: {
+              code: "23505",
+              message: 'duplicate key value violates unique constraint "claims_claim_number_key"',
+            },
+          })
+        )
+        .mockReturnValueOnce(makeChain({ data: [{ claim_number: `KLM-${year}-0007` }], error: null }))
+        .mockReturnValueOnce(
+          makeChain({
+            data: {
+              id: "c-retry",
+              claim_number: `KLM-${year}-0008`,
+              status: "pending",
+              total_submitted: 150000,
+            },
+            error: null,
+          })
+        )
+        .mockReturnValueOnce(
+          makeChain({ data: [{ id: "item-retry", amount: 150000 }], error: null })
+        );
+
+      const res = await createClaim("emp-1", { items: [validItem] });
+      expect(res.error).toBeUndefined();
+      expect(res.data?.claim_number).toBe(`KLM-${year}-0008`);
     });
   });
 });

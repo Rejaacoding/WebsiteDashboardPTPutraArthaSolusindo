@@ -1,11 +1,17 @@
 {
-  "version": 2,
-  "functions": {
-    "api/index.ts": {
-      "includeFiles": "src/routes/*.ts"
-    }
-  },
-  "rewrites": [
-    { "source": "/(.*)", "destination": "/api/index.ts" }
-  ]
+    "version":  2,
+    "functions":  {
+                      "api/index.ts":  {
+                                           "includeFiles":  "src/routes/*.ts"
+                                       }
+                  },
+    "rewrites":  [
+                     {
+                         "source":  "/(.*)",
+                         "destination":  "/api/index.ts"
+                     }
+                 ],
+    "regions":  [
+                    "sin1"
+                ]
 }

@@ -3,7 +3,7 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 const TOKEN_KEY = "pas_auth_token";
 const USER_KEY = "pas_auth_user";
 
-const GET_CACHE_TTL_MS = 2_000;
+const GET_CACHE_TTL_MS = 15_000;
 const SIGNED_URL_CACHE_TTL_MS = 60_000;
 
 interface CacheEntry {

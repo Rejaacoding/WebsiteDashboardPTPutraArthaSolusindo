@@ -38,7 +38,7 @@ Sebelumnya, pelaporan jadwal kerja harian tim di luar kantor dilakukan secara te
 | Selesai Kerja dan Laporan Lapangan (W4, W5) | Selesai | Pencatatan jam aktual, penguncian formulir laporan kerja sebelum W4 selesai, dan syarat wajib minimal 1 foto dokumentasi privat |
 | Klaim Biaya dan Konfirmasi Transfer (W6-W10) | Selesai | Klaim banyak item sekaligus, unggah foto nota privat, revisi saat ditolak, verifikasi centang per item di server, unggah bukti transfer, serta penguncian permanen status `claimed` di server dan basis data |
 | Keamanan Penyimpanan Berkas Privat | Selesai | Validasi isi asli berkas (JPEG, PNG, WEBP, PDF maksimal 3 MB), kompresi otomatis foto besar sebelum unggah, dan pembacaan gambar via tautan sementara terenkripsi |
-| Pengujian Kualitas dan Otomasi | Selesai | 52 pengujian unit backend lulus (cakupan baris kode 75,46 persen), 8 skenario pengujian menyeluruh di server produksi lulus, serta pengecekan otomatis di GitHub Actions |
+| Pengujian Kualitas dan Otomasi | Selesai | 54 pengujian unit backend lulus (cakupan baris kode 76,27 persen), 8 skenario pengujian menyeluruh di server produksi lulus, serta pengecekan otomatis di GitHub Actions |
 | Modul Pengajuan Cuti (W3) | Ditunda | Sengaja belum diaktifkan sesuai arahan diskusi kantor hingga aturan jatah cuti tahunan ditetapkan oleh manajemen |
 
 ## Penjelasan Kode Layar (W1 sampai W11)
@@ -80,7 +80,7 @@ Kata sandi akun demo tersedia langsung pada halaman masuk aplikasi dan tidak dic
 | :--- | :--- |
 | `npm run dev:backend` | Menjalankan server backend secara lokal |
 | `npm run dev:frontend` | Menjalankan antarmuka frontend secara lokal |
-| `npm run test` | Menjalankan seluruh 52 pengujian unit backend |
+| `npm run test` | Menjalankan seluruh 54 pengujian unit backend |
 | `npm run test:coverage` | Menjalankan pengujian unit beserta laporan persentase cakupan kode |
 | `npm run build` | Memeriksa tipe data TypeScript dan membangun bundel produksi backend serta frontend |
 | `npm run verify:e2e` | Menguji 8 alur operasional utama langsung pada server produksi |

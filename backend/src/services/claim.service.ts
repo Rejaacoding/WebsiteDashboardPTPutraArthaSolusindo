@@ -65,16 +65,25 @@ export function validateTransferPayload(input: Partial<ConfirmTransferInput>): s
   return null;
 }
 
-async function generateClaimNumber(): Promise<string> {
+// Derive sequence from the highest existing claim_number so deleted rows never cause key collisions.
+export async function generateClaimNumber(): Promise<string> {
   const year = new Date().getFullYear();
   const prefix = `KLM-${year}-`;
-  const { count } = await supabase
+  const { data, error } = await supabase
     .from("claims")
-    .select("*", { count: "exact", head: true })
-    .like("claim_number", `${prefix}%`);
+    .select("claim_number")
+    .like("claim_number", `${prefix}%`)
+    .order("claim_number", { ascending: false })
+    .limit(1);
 
-  const nextSeq = String((count || 0) + 1).padStart(4, "0");
-  return `${prefix}${nextSeq}`;
+  if (error) throw new Error(error.message);
+
+  const latestNumber = Array.isArray(data) && data[0]?.claim_number ? String(data[0].claim_number) : "";
+  const parsedSeq = latestNumber.startsWith(prefix)
+    ? Number.parseInt(latestNumber.slice(prefix.length), 10)
+    : 0;
+  const nextSeq = Number.isFinite(parsedSeq) && parsedSeq > 0 ? parsedSeq + 1 : 1;
+  return `${prefix}${String(nextSeq).padStart(4, "0")}`;
 }
 
 export async function listClaims(userId: string, role: UserRole, statusFilter?: string) {
@@ -147,28 +156,46 @@ export async function createClaim(userId: string, input: CreateClaimInput) {
     .maybeSingle();
 
   const totalSubmitted = calculateItemsTotal(input.items);
-  const claimNumber = await generateClaimNumber();
+  const bankSnapshot = {
+    bank_name: profile?.bank_name || null,
+    bank_account_number: profile?.bank_account_number || null,
+    bank_account_holder: profile?.bank_account_holder || profile?.full_name || null,
+  };
 
-  const { data: createdClaim, error: claimError } = await supabase
-    .from("claims")
-    .insert({
-      claim_number: claimNumber,
-      schedule_id: input.schedule_id || null,
-      submitted_by: userId,
-      status: "pending",
-      total_submitted: totalSubmitted,
-      total_approved: 0,
-      bank_snapshot: {
-        bank_name: profile?.bank_name || null,
-        bank_account_number: profile?.bank_account_number || null,
-        bank_account_holder: profile?.bank_account_holder || profile?.full_name || null,
-      },
-    })
-    .select()
-    .single();
+  // Retry up to 3 times if concurrent submissions collide on claims_claim_number_key (PostgreSQL 23505).
+  let createdClaim: any = null;
+  let lastClaimError: { code?: string; message?: string } | null = null;
 
-  if (claimError || !createdClaim) {
-    throw new Error(claimError?.message || "Gagal menyimpan pengajuan klaim.");
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const claimNumber = await generateClaimNumber();
+    const { data, error } = await supabase
+      .from("claims")
+      .insert({
+        claim_number: claimNumber,
+        schedule_id: input.schedule_id || null,
+        submitted_by: userId,
+        status: "pending",
+        total_submitted: totalSubmitted,
+        total_approved: 0,
+        bank_snapshot: bankSnapshot,
+      })
+      .select()
+      .single();
+
+    if (!error && data) {
+      createdClaim = data;
+      lastClaimError = null;
+      break;
+    }
+
+    lastClaimError = error;
+    const isDuplicateKey =
+      error?.code === "23505" || String(error?.message || "").includes("claims_claim_number_key");
+    if (!isDuplicateKey) break;
+  }
+
+  if (lastClaimError || !createdClaim) {
+    throw new Error(lastClaimError?.message || "Gagal menyimpan pengajuan klaim.");
   }
 
   const itemRows = input.items.map((item) => ({

@@ -474,7 +474,7 @@ export function KlaimTimPage() {
             type="button"
             onClick={() => void loadClaims()}
             disabled={loading}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft disabled:opacity-50"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft disabled:opacity-50"
           >
             <RefreshCw
               className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
@@ -550,7 +550,7 @@ export function KlaimTimPage() {
               <button
                 type="button"
                 onClick={() => setStatusFilter("all")}
-                className="inline-flex min-h-[44px] items-center rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                className="inline-flex min-h-[44px] items-center rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
               >
                 Tampilkan semua klaim
               </button>
@@ -588,7 +588,7 @@ export function KlaimTimPage() {
                     className={`flex min-h-[44px] min-w-[240px] shrink-0 flex-col gap-2 rounded-[14px] border p-3.5 text-left transition-colors ${
                       isSelected
                         ? "border-[#17110c] bg-soft"
-                        : "border-line bg-field hover:bg-soft/60"
+                        : "border-ctrl-border bg-field hover:bg-soft/60"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -624,7 +624,7 @@ export function KlaimTimPage() {
           {activeClaim && (
             <div className="space-y-4">
               {/* Employee Info Banner */}
-              <section className="flex flex-wrap items-center justify-between gap-4 rounded-[18px] border border-line bg-card p-5">
+              <section className="pas-stagger-in flex flex-wrap items-center justify-between gap-4 rounded-[18px] border border-line bg-card p-5">
                 <div className="flex min-w-0 items-center gap-3.5">
                   <UserAvatar
                     name={activeClaim.submitter?.full_name || "Karyawan"}
@@ -656,7 +656,7 @@ export function KlaimTimPage() {
                 {activeClaim.schedule_id && (
                   <Link
                     to="/direktur/laporan-tim"
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
                   >
                     <FileText className="h-4 w-4" aria-hidden="true" />
                     <span>Lihat work report</span>
@@ -839,7 +839,7 @@ export function KlaimTimPage() {
                               <button
                                 type="button"
                                 onClick={() => setSelectedItemId(item.id)}
-                                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-line bg-card px-3 py-1.5 text-xs font-bold text-ink hover:bg-soft"
+                                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-ctrl-border bg-card px-3 py-1.5 text-xs font-bold text-ink hover:bg-soft"
                               >
                                 <Paperclip
                                   className="h-3.5 w-3.5 text-pr-text"
@@ -1062,7 +1062,7 @@ export function KlaimTimPage() {
                             selectedItem.receipt_path!
                           )
                         }
-                        className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[12px] border border-line bg-field px-3 py-1.5 text-xs font-bold text-pr-text transition-colors hover:bg-soft"
+                        className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[12px] border border-ctrl-border bg-field px-3 py-1.5 text-xs font-bold text-pr-text transition-colors hover:bg-soft"
                       >
                         <ExternalLink
                           className="h-3.5 w-3.5"
@@ -1134,7 +1134,7 @@ export function KlaimTimPage() {
                                 selectedItem.receipt_path!
                               )
                             }
-                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-bold text-ink hover:bg-soft"
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-ctrl-border bg-card px-3.5 py-2 text-xs font-bold text-ink hover:bg-soft"
                           >
                             <ExternalLink
                               className="h-3.5 w-3.5"
@@ -1248,7 +1248,7 @@ export function KlaimTimPage() {
                             "Nomor rekening"
                           )
                         }
-                        className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[12px] border border-line bg-card px-3 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                        className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[12px] border border-ctrl-border bg-card px-3 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
                       >
                         <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Salin rekening</span>
@@ -1278,7 +1278,7 @@ export function KlaimTimPage() {
                         "Nominal transfer"
                       )
                     }
-                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[12px] border border-line bg-card px-3 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[12px] border border-ctrl-border bg-card px-3 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
                   >
                     <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Salin nominal</span>
@@ -1352,7 +1352,7 @@ export function KlaimTimPage() {
               <button
                 type="button"
                 onClick={() => setTransferClaim(null)}
-                className="inline-flex min-h-[44px] items-center rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                className="inline-flex min-h-[44px] items-center rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
               >
                 Batal
               </button>

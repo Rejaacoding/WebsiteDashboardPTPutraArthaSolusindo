@@ -278,7 +278,7 @@ export function KlaimSayaPage() {
             <button
               type="button"
               onClick={() => setStatusFilter("all")}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
             >
               Tampilkan semua klaim
             </button>
@@ -287,7 +287,7 @@ export function KlaimSayaPage() {
       ) : (
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)]">
           {/* Left: Master List / Table */}
-          <section className="overflow-hidden rounded-[18px] border border-line bg-card">
+          <section className="pas-stagger-in overflow-hidden rounded-[18px] border border-line bg-card">
             <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
               <h2 className="text-sm font-extrabold text-ink">Daftar klaim</h2>
               <span className="text-xs font-semibold text-muted">
@@ -539,7 +539,7 @@ export function KlaimSayaPage() {
                                   item.receipt_path!
                                 )
                               }
-                              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-line bg-card px-3 py-1.5 text-xs font-bold text-pr-text transition-colors hover:bg-soft disabled:opacity-50"
+                              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] border border-ctrl-border bg-card px-3 py-1.5 text-xs font-bold text-pr-text transition-colors hover:bg-soft disabled:opacity-50"
                             >
                               <FileText
                                 className="h-3.5 w-3.5"
@@ -734,7 +734,7 @@ export function KlaimSayaPage() {
                               selectedClaim.transfer_proof_path!
                             )
                           }
-                          className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft disabled:opacity-50"
+                          className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[12px] border border-ctrl-border bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft disabled:opacity-50"
                         >
                           <ExternalLink
                             className="h-3.5 w-3.5"

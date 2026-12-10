@@ -6,6 +6,7 @@
   --bg: #fff7f0;
   --card: #ffffff;
   --field: #fffaf5;
+  --field-login: #fff8f3;
   --soft: #ffe6d2;
   --line: #efd9c6;
   --sb1: #ffe3cb;
@@ -13,6 +14,7 @@
   --text: #17110c;
   --muted: #5a4a3e;
   --placeholder: #7a6657;
+  --placeholder-login: #6f5d4f;
   --pr: #ff6410;
   --pr-hover: #e55508;
   --pr-text: #b93c00;
@@ -32,6 +34,7 @@
   --c-survey: #3b82f6;
   --c-rapat: #ef4444;
   --c-review: #8b5cf6;
+  --c-laporan: #ef4444;
   --pending: #a36f00;
   --out-month: #7a6657;
 }
@@ -42,8 +45,8 @@
     background-color: var(--bg);
     color: var(--text);
     font-family: "Plus Jakarta Sans", system-ui, sans-serif;
-    font-size: 14px;
-    line-height: 1.45;
+    font-size: 16px;
+    line-height: 1.4;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -156,23 +159,74 @@
   animation: pas-float 14s ease-in-out infinite;
 }
 
+.pas-bob {
+  animation: pas-bob 4s ease-in-out infinite;
+}
+
+.pas-bob-login {
+  animation: pas-bob-login 4s ease-in-out infinite;
+}
+
 .pas-badge-ping {
-  animation: pas-badge-ping 2s ease-out 3;
+  animation: pas-badge-ping 2s infinite;
 }
 
 .pas-stagger-in {
-  animation: pas-up 0.45s both;
+  animation: pas-up 0.6s both;
+}
+
+.pas-tab-panel {
+  animation: pas-up 0.4s both;
+}
+
+.pas-pop {
+  animation: pas-pop 0.25s both;
+}
+
+.pas-pop-modal {
+  animation: pas-pop 0.5s both;
+}
+
+.pas-pop-bubble {
+  animation: pas-pop-bubble 0.6s 0.3s both;
 }
 
 .pas-bar-grow {
   transform-origin: left;
-  animation: pas-grow 0.8s 0.2s both;
+  animation: pas-grow 1s 0.3s both;
+}
+
+.pas-card-hover {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.pas-card-hover:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 28px rgba(120, 50, 0, 0.12);
+}
+
+.pas-login-photo {
+  position: absolute;
+  aspect-ratio: 3 / 2;
+  border-radius: 16px;
+  overflow: hidden;
+  opacity: 0.55;
+  box-shadow: 0 14px 30px rgba(120, 50, 0, 0.25);
+  border: 4px solid rgba(255, 255, 255, 0.7);
+}
+
+.pas-login-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 100, 16, 0.28);
+  pointer-events: none;
 }
 
 @keyframes pas-up {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(14px);
   }
   to {
     opacity: 1;
@@ -192,7 +246,7 @@
 @keyframes pas-pop {
   from {
     opacity: 0;
-    transform: scale(0.95) translateY(6px);
+    transform: scale(0.94) translateY(6px);
   }
   to {
     opacity: 1;
@@ -200,9 +254,40 @@
   }
 }
 
+@keyframes pas-pop-bubble {
+  from {
+    opacity: 0;
+    transform: scale(0.6) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes pas-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes pas-bob-login {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-12px);
+  }
+}
+
 @keyframes pas-float {
   50% {
-    transform: translateY(-18px) rotate(6deg);
+    transform: translateY(-24px) rotate(8deg);
   }
 }
 

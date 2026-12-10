@@ -417,7 +417,7 @@ export function AjukanKlaimPage() {
           {loadingContext ? (
             <LoadingCardSkeleton rows={2} label="Memuat jadwal terkait..." />
           ) : (
-            <section className="rounded-[18px] border border-line bg-card p-5">
+            <section className="pas-stagger-in rounded-[18px] border border-line bg-card p-5">
               <label
                 htmlFor="claim-schedule"
                 className="block text-xs font-bold uppercase tracking-wide text-muted"
@@ -428,7 +428,7 @@ export function AjukanKlaimPage() {
                 id="claim-schedule"
                 value={scheduleId}
                 onChange={(e) => setScheduleId(e.target.value)}
-                className="mt-2 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3.5 py-2 text-sm font-semibold text-ink focus:border-pr focus:outline-none"
+                className="mt-2 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3.5 py-2 text-sm font-semibold text-ink focus:border-pr focus:outline-none"
               >
                 <option value="">
                   Pengeluaran umum (tanpa jadwal spesifik)
@@ -443,7 +443,7 @@ export function AjukanKlaimPage() {
           )}
 
           {/* Item Biaya Card */}
-          <section className="overflow-hidden rounded-[18px] border border-line bg-card">
+          <section className="pas-stagger-in overflow-hidden rounded-[18px] border border-line bg-card">
             <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
               <h2 className="text-sm font-extrabold text-ink">Item biaya</h2>
               <StatusPill tone="neutral">{items.length} item</StatusPill>
@@ -505,7 +505,7 @@ export function AjukanKlaimPage() {
                           onChange={(e) =>
                             updateItem(idx, { category: e.target.value })
                           }
-                          className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3 py-2 text-xs font-semibold text-ink focus:border-pr focus:outline-none"
+                          className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3 py-2 text-xs font-semibold text-ink focus:border-pr focus:outline-none"
                         >
                           {ALLOWED_CATEGORIES.map((c) => (
                             <option key={c} value={c}>
@@ -546,7 +546,7 @@ export function AjukanKlaimPage() {
                           className={`mt-1.5 min-h-[44px] w-full rounded-[12px] border bg-field px-3 py-2 text-xs font-semibold text-ink focus:outline-none ${
                             errs.expense_date
                               ? "border-[#9a1b1b]"
-                              : "border-line focus:border-pr"
+                              : "border-ctrl-border focus:border-pr"
                           }`}
                         />
                         {errs.expense_date && (
@@ -584,7 +584,7 @@ export function AjukanKlaimPage() {
                           className={`mt-1.5 min-h-[44px] w-full rounded-[12px] border bg-field px-3 py-2 text-xs font-bold text-ink focus:outline-none ${
                             errs.amount
                               ? "border-[#9a1b1b]"
-                              : "border-line focus:border-pr"
+                              : "border-ctrl-border focus:border-pr"
                           }`}
                         />
                         {errs.amount && (
@@ -623,7 +623,7 @@ export function AjukanKlaimPage() {
                           className={`mt-1.5 min-h-[44px] w-full rounded-[12px] border bg-field px-3.5 py-2 text-xs text-ink focus:outline-none ${
                             errs.description
                               ? "border-[#9a1b1b]"
-                              : "border-line focus:border-pr"
+                              : "border-ctrl-border focus:border-pr"
                           }`}
                         />
                         {errs.description && (
@@ -851,7 +851,7 @@ export function AjukanKlaimPage() {
               <div className="grid grid-cols-2 gap-2">
                 <Link
                   to="/karyawan/klaim-saya"
-                  className="inline-flex min-h-[44px] items-center justify-center rounded-[12px] border border-line bg-card px-3 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-[12px] border border-ctrl-border bg-card px-3 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
                 >
                   Batal
                 </Link>
@@ -861,7 +861,7 @@ export function AjukanKlaimPage() {
                     type="button"
                     onClick={handleResetForm}
                     disabled={submitting || uploadingIndex !== null}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[12px] border border-line bg-card px-3 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft disabled:opacity-50"
+                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-[12px] border border-ctrl-border bg-card px-3 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft disabled:opacity-50"
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Reset</span>
@@ -870,7 +870,7 @@ export function AjukanKlaimPage() {
                   <button
                     type="button"
                     onClick={() => navigate("/karyawan/klaim-saya")}
-                    className="inline-flex min-h-[44px] items-center justify-center rounded-[12px] border border-line bg-card px-3 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                    className="inline-flex min-h-[44px] items-center justify-center rounded-[12px] border border-ctrl-border bg-card px-3 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
                   >
                     Tutup revisi
                   </button>

@@ -506,7 +506,7 @@ export function LaporanKerjaPage() {
       )}
 
       {/* Section 1: Jadwal aktif siap ditandai selesai */}
-      <section className="rounded-[18px] border border-line bg-card p-5">
+      <section className="pas-stagger-in rounded-[18px] border border-line bg-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-extrabold text-ink">
@@ -589,7 +589,7 @@ export function LaporanKerjaPage() {
       </section>
 
       {/* Section 2: Formulir Work Report */}
-      <section className="rounded-[18px] border border-line bg-card p-5">
+      <section className="pas-stagger-in rounded-[18px] border border-line bg-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-extrabold text-ink">
@@ -646,7 +646,7 @@ export function LaporanKerjaPage() {
                 required
                 value={selectedScheduleId}
                 onChange={(e) => applyDraftToForm(e.target.value, reports)}
-                className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-line bg-card px-3.5 py-2 text-sm font-semibold text-ink focus:border-pr focus:outline-none"
+                className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-card px-3.5 py-2 text-sm font-semibold text-ink focus:border-pr focus:outline-none"
               >
                 <option value="">-- Pilih jadwal selesai --</option>
                 {eligibleW5Schedules.map((s) => (
@@ -729,7 +729,7 @@ export function LaporanKerjaPage() {
                     className={`mt-1.5 min-h-[140px] w-full rounded-[12px] border bg-field px-3.5 py-2.5 text-sm text-ink focus:outline-none ${
                       summaryError
                         ? "border-[#9a1b1b]"
-                        : "border-line focus:border-pr"
+                        : "border-ctrl-border focus:border-pr"
                     }`}
                   />
                   <p id="w5-summary-hint" className="mt-1 text-xs text-muted">
@@ -770,7 +770,7 @@ export function LaporanKerjaPage() {
                           className={`inline-flex min-h-[44px] items-center gap-2.5 rounded-full border px-4 py-2 text-xs font-bold transition-colors ${
                             active
                               ? "border-[#17110c] bg-soft text-ink"
-                              : "border-line bg-card text-muted hover:bg-field hover:text-ink"
+                              : "border-ctrl-border bg-card text-muted hover:bg-field hover:text-ink"
                           }`}
                         >
                           <input
@@ -801,7 +801,7 @@ export function LaporanKerjaPage() {
                     value={technicalNotes}
                     onChange={(e) => setTechnicalNotes(e.target.value)}
                     placeholder="IP perangkat, topologi, atau serial number"
-                    className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3.5 py-2 text-sm text-ink focus:border-pr focus:outline-none"
+                    className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3.5 py-2 text-sm text-ink focus:border-pr focus:outline-none"
                   />
                 </div>
 
@@ -818,7 +818,7 @@ export function LaporanKerjaPage() {
                     value={issuesFound}
                     onChange={(e) => setIssuesFound(e.target.value)}
                     placeholder="Kosongkan jika pekerjaan berjalan lancar tanpa kendala"
-                    className="mt-1.5 min-h-[96px] w-full rounded-[12px] border border-line bg-field px-3.5 py-2.5 text-sm text-ink focus:border-pr focus:outline-none"
+                    className="mt-1.5 min-h-[96px] w-full rounded-[12px] border border-ctrl-border bg-field px-3.5 py-2.5 text-sm text-ink focus:border-pr focus:outline-none"
                   />
                 </div>
 
@@ -837,7 +837,7 @@ export function LaporanKerjaPage() {
                       !selectedScheduleId
                     }
                     onClick={() => void handleSaveReport(false)}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft disabled:opacity-50"
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft disabled:opacity-50"
                   >
                     <Save className="h-4 w-4" aria-hidden="true" />
                     <span>Simpan draft</span>
@@ -948,7 +948,7 @@ export function LaporanKerjaPage() {
 
                   <label
                     htmlFor="w5-doc"
-                    className={`mt-3 flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft ${
+                    className={`mt-3 flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border border-ctrl-border bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft ${
                       uploadingDoc ? "pointer-events-none opacity-60" : ""
                     }`}
                   >
@@ -1014,7 +1014,7 @@ export function LaporanKerjaPage() {
       </section>
 
       {/* Section 3: Riwayat Work Report */}
-      <section className="rounded-[18px] border border-line bg-card p-5">
+      <section className="pas-stagger-in rounded-[18px] border border-line bg-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-extrabold text-ink">
             Riwayat Work Report
@@ -1126,7 +1126,7 @@ export function LaporanKerjaPage() {
                             report.document_path as string
                           )
                         }
-                        className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                        className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-ctrl-border bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
                       >
                         <FileText
                           className="h-4 w-4 text-pr-text"
@@ -1156,7 +1156,7 @@ export function LaporanKerjaPage() {
             ? `${w4Schedule.title} · ${w4Schedule.client_location}`
             : undefined
         }
-        maxWidthClass="max-w-[500px]"
+        maxWidthClass="max-w-[480px]"
       >
         {w4Schedule && (
           <form onSubmit={handleCompleteW4} className="space-y-4">
@@ -1200,7 +1200,7 @@ export function LaporanKerjaPage() {
                   required
                   value={actualStart}
                   onChange={(e) => setActualStart(e.target.value)}
-                  className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
+                  className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
                 />
               </div>
               <div>
@@ -1216,7 +1216,7 @@ export function LaporanKerjaPage() {
                   required
                   value={actualEnd}
                   onChange={(e) => setActualEnd(e.target.value)}
-                  className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
+                  className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
                 />
               </div>
             </div>
@@ -1256,7 +1256,7 @@ export function LaporanKerjaPage() {
                   value={changeReason}
                   onChange={(e) => setChangeReason(e.target.value)}
                   placeholder="Contoh: Menunggu teknisi gedung membuka akses panel"
-                  className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3.5 py-2 text-sm text-ink focus:border-pr focus:outline-none"
+                  className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3.5 py-2 text-sm text-ink focus:border-pr focus:outline-none"
                 />
                 <p id="w4-reason-hint" className="mt-1 text-xs text-muted">
                   Wajib diisi karena jam aktual berbeda lebih dari 1 menit dari
@@ -1269,7 +1269,7 @@ export function LaporanKerjaPage() {
               <button
                 type="button"
                 onClick={() => setW4Schedule(null)}
-                className="min-h-[44px] rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                className="min-h-[44px] rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
               >
                 Batal
               </button>
@@ -1292,16 +1292,16 @@ export function LaporanKerjaPage() {
         title="Work report berhasil dikirim"
         maxWidthClass="max-w-[440px]"
       >
-        <div className="py-2 text-center">
+        <div className="pas-pop-modal py-2 text-center">
           <MascotSprite frame="m24" size="xl" className="mx-auto" />
-          <p className="mt-2 text-sm text-muted">
+          <p className="mt-2 text-[15px] text-muted">
             Work report <strong className="text-ink">{submittedTitle}</strong>{" "}
             sudah terkirim ke Direktur untuk ditinjau.
           </p>
           <button
             type="button"
             onClick={() => setSubmittedTitle(null)}
-            className="mt-5 inline-flex min-h-[44px] w-full items-center justify-center rounded-[12px] bg-pr px-4 py-2.5 text-sm font-bold text-ink transition-colors hover:bg-pr-hover"
+            className="mt-5 inline-flex min-h-[44px] w-full items-center justify-center rounded-[12px] bg-pr px-4 py-2.5 text-[15px] font-bold text-ink transition-all duration-150 hover:-translate-y-[1px] hover:bg-pr-hover"
           >
             Tutup
           </button>

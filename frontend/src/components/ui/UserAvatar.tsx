@@ -10,9 +10,9 @@ function getInitials(name: string): string {
 }
 
 const SIZE_CLASSES: Record<"sm" | "md" | "lg", string> = {
-  sm: "h-7 w-7 text-[11px]",
-  md: "h-9 w-9 text-xs",
-  lg: "h-11 w-11 text-sm",
+  sm: "h-8 w-8 text-[12px]",
+  md: "h-9 w-9 text-[14px]",
+  lg: "h-11 w-11 text-[15px]",
 };
 
 export function UserAvatar({
@@ -29,7 +29,7 @@ export function UserAvatar({
   return (
     <span
       aria-hidden="true"
-      className={`inline-flex shrink-0 select-none items-center justify-center rounded-full bg-[#ff6410] font-extrabold uppercase tracking-wide text-[#17110c] ${SIZE_CLASSES[size]} ${className}`.trim()}
+      className={`inline-flex shrink-0 select-none items-center justify-center rounded-full bg-pr font-extrabold uppercase tracking-wide text-ink ${SIZE_CLASSES[size]} ${className}`.trim()}
     >
       {initials}
     </span>

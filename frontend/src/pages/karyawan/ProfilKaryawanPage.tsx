@@ -105,7 +105,7 @@ export function ProfilKaryawanPage({
       <PageHeader
         title="Profil & Rekening Pencairan"
         subtitle="Lengkapi data rekening bank agar pencairan klaim biaya operasional berjalan lancar."
-        mascot="m4"
+        mascot="m1"
       />
 
       {errorMessage && (
@@ -135,7 +135,7 @@ export function ProfilKaryawanPage({
       )}
 
       {/* Profile Summary Card */}
-      <section className="rounded-[18px] border border-line bg-card p-5">
+      <section className="pas-stagger-in rounded-[18px] border border-line bg-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
           <div className="flex min-w-0 items-center gap-3.5">
             <UserAvatar name={user.full_name} size="lg" />
@@ -198,7 +198,7 @@ export function ProfilKaryawanPage({
               value={bankName}
               onChange={(e) => setBankNameDraft(e.target.value)}
               placeholder="Contoh: BCA / Mandiri / BRI"
-              className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3.5 py-2 text-sm text-ink focus:border-pr focus:outline-none"
+              className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3.5 py-2 text-sm text-ink focus:border-pr focus:outline-none"
             />
           </div>
 
@@ -231,7 +231,7 @@ export function ProfilKaryawanPage({
               className={`mt-1.5 min-h-[44px] w-full rounded-[12px] border bg-field px-3.5 py-2 text-sm text-ink focus:outline-none ${
                 accountNumberError
                   ? "border-[#9a1b1b]"
-                  : "border-line focus:border-pr"
+                  : "border-ctrl-border focus:border-pr"
               }`}
             />
             <p id="bank-number-hint" className="mt-1 text-xs text-muted">
@@ -262,7 +262,7 @@ export function ProfilKaryawanPage({
             value={bankAccountHolder}
             onChange={(e) => setBankAccountHolderDraft(e.target.value)}
             placeholder="Sesuai buku tabungan"
-            className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3.5 py-2 text-sm text-ink focus:border-pr focus:outline-none"
+            className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3.5 py-2 text-sm text-ink focus:border-pr focus:outline-none"
           />
         </div>
 
@@ -296,7 +296,7 @@ export function ProfilKaryawanPage({
               className={`min-h-[44px] w-full rounded-[12px] border bg-field py-2 pl-3.5 pr-12 text-sm text-ink focus:outline-none ${
                 passwordError
                   ? "border-[#9a1b1b]"
-                  : "border-line focus:border-pr"
+                  : "border-ctrl-border focus:border-pr"
               }`}
             />
             <button

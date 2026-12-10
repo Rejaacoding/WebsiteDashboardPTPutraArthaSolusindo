@@ -178,6 +178,17 @@ function getCategoryColor(category: string): string {
   }
 }
 
+function getWibGreeting(): string {
+  const hourStr = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Jakarta",
+    hour: "2-digit",
+    hour12: false,
+  }).format(new Date());
+  const hour = Number.parseInt(hourStr, 10);
+  if (hour >= 4 && hour <= 10) return "Selamat pagi";
+  if (hour >= 11 && hour <= 17) return "Selamat siang";
+  return "Selamat malam";
+}
 export function DashboardDirekturPage() {
   const user = useCurrentUser();
   const todayKey = useMemo(() => getTodayWibKey(), []);
@@ -425,13 +436,14 @@ export function DashboardDirekturPage() {
     <div className="space-y-5 pb-6">
       <PageHeader
         title="Dashboard"
-        subtitle={`Selamat datang, ${user.full_name}`}
+        subtitle={`${getWibGreeting()}, ${user.full_name} \uD83D\uDC4B\uD83C\uDFFB`}
+        variant="dashboard"
         mascot="m3"
         actions={
           submittedReportsCount > 0 ? (
             <Link
               to="/direktur/laporan-tim"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-ctrl-border bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
             >
               <ClipboardCheck className="h-4 w-4 text-pr-text" aria-hidden="true" />
               <span>{submittedReportsCount} laporan menunggu tinjauan</span>
@@ -450,7 +462,7 @@ export function DashboardDirekturPage() {
             <LoadingCardSkeleton rows={4} label="Memuat pengajuan menunggu..." />
             <LoadingCardSkeleton rows={4} label="Memuat kalender tim..." />
           </div>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 items-stretch gap-[18px] md:grid-cols-2 xl:grid-cols-3">
             <LoadingCardSkeleton rows={3} label="Memuat persetujuan..." />
             <LoadingCardSkeleton rows={3} label="Memuat klaim & transfer..." />
             <LoadingCardSkeleton rows={3} label="Memuat jadwal tim..." />
@@ -458,8 +470,8 @@ export function DashboardDirekturPage() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]">
-            <section className="pas-stagger-in rounded-[18px] border border-line bg-card p-5">
+          <div className="grid grid-cols-1 items-stretch gap-[18px] bg-transparent lg:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]">
+            <section className="pas-stagger-in pas-card-hover flex flex-col rounded-[18px] border border-line bg-card p-[18px]">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-[16px] font-extrabold text-ink">
@@ -531,7 +543,7 @@ export function DashboardDirekturPage() {
                     action={
                       <Link
                         to="/direktur/persetujuan"
-                        className="inline-flex min-h-[44px] items-center justify-center rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                        className="inline-flex min-h-[44px] items-center justify-center rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
                       >
                         Buka halaman persetujuan
                       </Link>
@@ -579,7 +591,7 @@ export function DashboardDirekturPage() {
             </section>
 
             <section
-              className="pas-stagger-in rounded-[18px] border border-line bg-card p-5"
+              className="pas-stagger-in pas-card-hover flex flex-col rounded-[18px] border border-line bg-card p-[18px]"
               style={{ animationDelay: "0.08s" }}
             >
               <div className="mb-3 flex items-center justify-between gap-2">
@@ -597,7 +609,7 @@ export function DashboardDirekturPage() {
                     type="button"
                     aria-label="Bulan sebelumnya"
                     onClick={() => shiftMiniMonth(-1)}
-                    className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-line bg-card text-ink transition-colors hover:bg-soft"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-ctrl-border bg-card text-ink transition-colors hover:bg-soft"
                   >
                     <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -605,7 +617,7 @@ export function DashboardDirekturPage() {
                     type="button"
                     aria-label="Bulan berikutnya"
                     onClick={() => shiftMiniMonth(1)}
-                    className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-line bg-card text-ink transition-colors hover:bg-soft"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-ctrl-border bg-card text-ink transition-colors hover:bg-soft"
                   >
                     <ChevronRight className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -705,8 +717,8 @@ export function DashboardDirekturPage() {
             </section>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <section className="pas-stagger-in flex flex-col rounded-[18px] border border-line bg-card p-5">
+          <div className="grid grid-cols-1 items-stretch gap-[18px] md:grid-cols-2 xl:grid-cols-3">
+            <section className="pas-stagger-in pas-card-hover flex flex-col rounded-[18px] border border-line bg-card p-[18px]">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <h2 className="text-[15px] font-extrabold text-ink">
                   Persetujuan
@@ -766,7 +778,7 @@ export function DashboardDirekturPage() {
 
               <Link
                 to="/direktur/persetujuan"
-                className="mt-auto inline-flex min-h-[44px] w-full items-center justify-between rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                className="mt-auto inline-flex min-h-[44px] w-full items-center justify-between rounded-[12px] border border-ctrl-border bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
               >
                 <span>Lihat persetujuan</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -774,7 +786,7 @@ export function DashboardDirekturPage() {
             </section>
 
             <section
-              className="pas-stagger-in flex flex-col rounded-[18px] border border-line bg-card p-5"
+              className="pas-stagger-in pas-card-hover flex flex-col rounded-[18px] border border-line bg-card p-[18px]"
               style={{ animationDelay: "0.08s" }}
             >
               <div className="mb-3 flex items-center justify-between gap-2">
@@ -860,7 +872,7 @@ export function DashboardDirekturPage() {
 
               <Link
                 to="/direktur/klaim"
-                className="mt-auto inline-flex min-h-[44px] w-full items-center justify-between rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                className="mt-auto inline-flex min-h-[44px] w-full items-center justify-between rounded-[12px] border border-ctrl-border bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
               >
                 <span>Lihat klaim & transfer</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -868,7 +880,7 @@ export function DashboardDirekturPage() {
             </section>
 
             <section
-              className="pas-stagger-in flex flex-col rounded-[18px] border border-line bg-card p-5"
+              className="pas-stagger-in pas-card-hover flex flex-col rounded-[18px] border border-line bg-card p-[18px]"
               style={{ animationDelay: "0.16s" }}
             >
               <div className="mb-3 flex items-center justify-between gap-2">
@@ -913,7 +925,7 @@ export function DashboardDirekturPage() {
 
               <Link
                 to="/direktur/kalender-tim"
-                className="mt-auto inline-flex min-h-[44px] w-full items-center justify-between rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                className="mt-auto inline-flex min-h-[44px] w-full items-center justify-between rounded-[12px] border border-ctrl-border bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
               >
                 <span>Lihat kalender tim</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />

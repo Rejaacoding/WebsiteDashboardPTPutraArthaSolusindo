@@ -417,14 +417,14 @@ export function KalenderTimPage() {
             type="button"
             aria-label="2 pekan sebelumnya"
             onClick={() => setWindowStartKey((prev) => addDaysToKey(prev, -14))}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-line bg-card text-ink transition-colors hover:bg-soft"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-ctrl-border bg-card text-ink transition-colors hover:bg-soft"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={() => setWindowStartKey(getMondayKey(todayKey))}
-            className="inline-flex min-h-[44px] items-center rounded-[12px] border border-line bg-field px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+            className="inline-flex min-h-[44px] items-center rounded-[12px] border border-ctrl-border bg-field px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
           >
             Hari ini
           </button>
@@ -432,7 +432,7 @@ export function KalenderTimPage() {
             type="button"
             aria-label="2 pekan berikutnya"
             onClick={() => setWindowStartKey((prev) => addDaysToKey(prev, 14))}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-line bg-card text-ink transition-colors hover:bg-soft"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-ctrl-border bg-card text-ink transition-colors hover:bg-soft"
           >
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -450,7 +450,7 @@ export function KalenderTimPage() {
             aria-label="Filter anggota tim"
             value={selectedEmployee}
             onChange={(e) => setSelectedEmployee(e.target.value)}
-            className="min-h-[44px] rounded-[12px] border border-line bg-field px-3.5 py-2 text-xs font-bold text-ink transition-colors focus:border-pr focus:outline-none"
+            className="min-h-[44px] rounded-[12px] border border-ctrl-border bg-field px-3.5 py-2 text-xs font-bold text-ink transition-colors focus:border-pr focus:outline-none"
           >
             <option value="all">Semua Anggota Tim</option>
             {employees.map((emp) => (
@@ -464,7 +464,7 @@ export function KalenderTimPage() {
             type="button"
             onClick={() => void loadData()}
             disabled={loading}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft disabled:opacity-50"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-ctrl-border bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft disabled:opacity-50"
           >
             <RefreshCw
               className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
@@ -684,7 +684,7 @@ export function KalenderTimPage() {
       )}
 
       {/* K7: Full-width Aktivitas terbaru card */}
-      <section className="w-full rounded-[18px] border border-line bg-card p-5">
+      <section className="pas-stagger-in w-full rounded-[18px] border border-line bg-card p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-[16px] font-extrabold text-ink">
@@ -697,7 +697,7 @@ export function KalenderTimPage() {
 
           <Link
             to="/direktur/persetujuan"
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-ctrl-border bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
           >
             <span>Lihat semua persetujuan</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -826,7 +826,7 @@ export function KalenderTimPage() {
               <button
                 type="button"
                 onClick={() => setDetailSchedule(null)}
-                className="min-h-[44px] rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft"
+                className="min-h-[44px] rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft"
               >
                 Tutup
               </button>

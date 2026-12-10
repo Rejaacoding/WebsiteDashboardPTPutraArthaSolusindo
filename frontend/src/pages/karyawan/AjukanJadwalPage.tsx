@@ -1,4 +1,4 @@
-﻿import {
+import {
   useCallback,
   useEffect,
   useMemo,
@@ -609,7 +609,7 @@ export function AjukanJadwalPage() {
                 clearFieldError("title");
               }}
               placeholder="Contoh: Instalasi Kabel & Access Point"
-              className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3.5 py-2.5 text-sm text-ink placeholder:text-placeholder focus:border-pr focus:outline-none"
+              className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3.5 py-2.5 text-sm text-ink placeholder:text-placeholder focus:border-pr focus:outline-none"
             />
             {fieldErrors.title && (
               <p
@@ -643,7 +643,7 @@ export function AjukanJadwalPage() {
                   clearFieldError("clientLocation");
                 }}
                 placeholder="Contoh: PT PSP Surabaya"
-                className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3.5 py-2.5 text-sm text-ink placeholder:text-placeholder focus:border-pr focus:outline-none"
+                className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3.5 py-2.5 text-sm text-ink placeholder:text-placeholder focus:border-pr focus:outline-none"
               />
               {fieldErrors.clientLocation && (
                 <p
@@ -666,7 +666,7 @@ export function AjukanJadwalPage() {
                 id="sched-category"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3.5 py-2.5 text-sm text-ink focus:border-pr focus:outline-none"
+                className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3.5 py-2.5 text-sm text-ink focus:border-pr focus:outline-none"
               >
                 <option value="Instalasi">Instalasi</option>
                 <option value="Perawatan">Perawatan / Maintenance</option>
@@ -698,7 +698,7 @@ export function AjukanJadwalPage() {
                   setPlannedStart(e.target.value);
                   clearFieldError("plannedStart");
                 }}
-                className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3.5 py-2.5 text-sm text-ink focus:border-pr focus:outline-none"
+                className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3.5 py-2.5 text-sm text-ink focus:border-pr focus:outline-none"
               />
               {fieldErrors.plannedStart && (
                 <p
@@ -730,7 +730,7 @@ export function AjukanJadwalPage() {
                   setPlannedEnd(e.target.value);
                   clearFieldError("plannedEnd");
                 }}
-                className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3.5 py-2.5 text-sm text-ink focus:border-pr focus:outline-none"
+                className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3.5 py-2.5 text-sm text-ink focus:border-pr focus:outline-none"
               />
               {fieldErrors.plannedEnd && (
                 <p
@@ -762,7 +762,7 @@ export function AjukanJadwalPage() {
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Rincian perangkat, kebutuhan kabel, atau kontak PIC klien..."
-              className="mt-1.5 w-full rounded-[12px] border border-line bg-field px-3.5 py-2.5 text-sm text-ink placeholder:text-placeholder focus:border-pr focus:outline-none"
+              className="mt-1.5 w-full rounded-[12px] border border-ctrl-border bg-field px-3.5 py-2.5 text-sm text-ink placeholder:text-placeholder focus:border-pr focus:outline-none"
             />
           </div>
 
@@ -837,7 +837,7 @@ export function AjukanJadwalPage() {
                             key={emp.id}
                             type="button"
                             onClick={() => toggleParticipant(emp.id)}
-                            className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-line bg-card px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-pr hover:bg-soft"
+                            className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-ctrl-border bg-card px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-pr hover:bg-soft"
                           >
                             <UserAvatar name={emp.full_name} size="sm" />
                             <span>
@@ -866,7 +866,7 @@ export function AjukanJadwalPage() {
               type="button"
               disabled={submitting || checkingConflict}
               onClick={() => void executeSaveSchedule(false)}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft disabled:opacity-50"
             >
               <Save className="h-4 w-4 text-muted" aria-hidden="true" />
               Simpan draft
@@ -876,7 +876,7 @@ export function AjukanJadwalPage() {
               type="button"
               disabled={submitting}
               onClick={() => navigate("/karyawan/kalender")}
-              className="min-h-[44px] rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-muted transition-colors hover:bg-soft hover:text-ink disabled:opacity-50"
+              className="min-h-[44px] rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-muted transition-colors hover:bg-soft hover:text-ink disabled:opacity-50"
             >
               Batal
             </button>
@@ -897,7 +897,7 @@ export function AjukanJadwalPage() {
         </form>
 
         <aside className="space-y-4">
-          <section className="rounded-[18px] border border-line bg-card p-4">
+          <section className="pas-stagger-in rounded-[18px] border border-line bg-card p-4">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h2 className="text-[15px] font-extrabold text-ink">
@@ -912,7 +912,7 @@ export function AjukanJadwalPage() {
                   type="button"
                   aria-label="Bulan sebelumnya"
                   onClick={() => shiftMiniMonth(-1)}
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-line bg-card text-ink hover:bg-soft"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-ctrl-border bg-card text-ink hover:bg-soft"
                 >
                   <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -920,7 +920,7 @@ export function AjukanJadwalPage() {
                   type="button"
                   aria-label="Bulan berikutnya"
                   onClick={() => shiftMiniMonth(1)}
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-line bg-card text-ink hover:bg-soft"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-ctrl-border bg-card text-ink hover:bg-soft"
                 >
                   <ChevronRight className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -1054,7 +1054,7 @@ export function AjukanJadwalPage() {
             </div>
           </section>
 
-          <section className="rounded-[18px] border border-line bg-card p-4">
+          <section className="pas-stagger-in rounded-[18px] border border-line bg-card p-4">
             <h2 className="text-[15px] font-extrabold text-ink">
               Setelah dikirim
             </h2>
@@ -1095,7 +1095,7 @@ export function AjukanJadwalPage() {
             </ol>
           </section>
 
-          <section className="rounded-[18px] border border-line bg-card p-4">
+          <section className="pas-stagger-in rounded-[18px] border border-line bg-card p-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-[15px] font-extrabold text-ink">
                 Cek bentrok jadwal
@@ -1206,7 +1206,7 @@ export function AjukanJadwalPage() {
         maxWidthClass="max-w-[460px]"
       >
         <div className="text-center">
-          <div className="mx-auto mb-3 flex h-[72px] w-[72px] items-center justify-center rounded-full bg-ok text-okt">
+          <div className="pas-pop-modal mx-auto mb-3 flex h-[72px] w-[72px] items-center justify-center rounded-full bg-ok text-okt">
             <CheckCircle2 className="h-9 w-9" aria-hidden="true" />
           </div>
           <p className="text-sm text-muted">
@@ -1225,7 +1225,7 @@ export function AjukanJadwalPage() {
               type="button"
               disabled={submitting}
               onClick={() => void executeSaveSchedule(true)}
-              className="min-h-[44px] w-full rounded-[12px] bg-pr px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-pr-hover disabled:opacity-50"
+              className="min-h-[44px] w-full rounded-[12px] bg-pr px-4 py-2.5 text-[15px] font-bold text-ink transition-all duration-150 hover:-translate-y-[1px] hover:bg-pr-hover disabled:translate-y-0 disabled:opacity-50"
             >
               {submitting ? "Mengirim..." : "Lanjut kirim untuk ajukan"}
             </button>
@@ -1233,7 +1233,7 @@ export function AjukanJadwalPage() {
               type="button"
               disabled={submitting}
               onClick={() => setConfirmModal("none")}
-              className="min-h-[44px] w-full rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft disabled:opacity-50"
+              className="min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-card px-4 py-2.5 text-[15px] font-bold text-ink transition-all duration-150 hover:-translate-y-[1px] hover:bg-soft disabled:translate-y-0 disabled:opacity-50"
             >
               Ubah jadwal
             </button>
@@ -1249,7 +1249,7 @@ export function AjukanJadwalPage() {
         maxWidthClass="max-w-[460px]"
       >
         <div className="text-center">
-          <div className="mx-auto mb-3 flex h-[72px] w-[72px] items-center justify-center rounded-full bg-err text-nt">
+          <div className="pas-pop-modal mx-auto mb-3 flex h-[72px] w-[72px] items-center justify-center rounded-full bg-err text-nt">
             <AlertTriangle className="h-9 w-9" aria-hidden="true" />
           </div>
           <p className="text-sm text-muted">
@@ -1272,14 +1272,14 @@ export function AjukanJadwalPage() {
             <button
               type="button"
               onClick={() => setConfirmModal("none")}
-              className="min-h-[44px] w-full rounded-[12px] bg-pr px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-pr-hover"
+              className="min-h-[44px] w-full rounded-[12px] bg-pr px-4 py-2.5 text-[15px] font-bold text-ink transition-all duration-150 hover:-translate-y-[1px] hover:bg-pr-hover"
             >
               Ubah jadwal
             </button>
             <button
               type="button"
               onClick={() => setConfirmModal("none")}
-              className="min-h-[44px] w-full rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+              className="min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-card px-4 py-2.5 text-[15px] font-bold text-ink transition-all duration-150 hover:-translate-y-[1px] hover:bg-soft"
             >
               Batal
             </button>

@@ -2,9 +2,8 @@
 
 Aplikasi dashboard manajemen operasional internal berbasis web untuk **PT Putra Artha Solusindo**. Sistem ini menghubungkan tim lapangan (teknisi, presales, administrasi, dan magang) dengan Direktur dalam satu alur kerja terpadu: penjadwalan kerja, pencatatan jam aktual, laporan lapangan (Work Report), serta pengajuan dan pencairan klaim biaya.
 
-> **Sifat Aplikasi:** Internal / privat perusahaan (`robots.txt` diatur `Disallow: /` serta header `X-Robots-Tag: noindex, nofollow` agar tidak terindeks mesin pencari publik).
 
-## Tujuan dan Alur Bisnis Operasional (Non-Cuti)
+## Tujuan dan Alur Bisnis Operasional
 1. **Visibilitas Ketersediaan Tim (W1, W2, W8, W11):** Karyawan mengajukan jadwal kerja sebagai konsep sementara (`draft`) atau kirim persetujuan (`pending`) dengan cek bentrok otomatis. Direktur (Mas Hanif dan Mas Topan) menyetujui atau menolak (wajib disertai alasan agar dapat direvisi dan dikirim ulang). Jadwal yang disetujui tampil di Kalender Karyawan dan Kalender Tim untuk memantau beban kerja seluruh personel.
 2. **Pencatatan Selesai Aktual & Laporan Lapangan (W4, W5):** Setelah pekerjaan selesai, karyawan mencatat jam selesai aktual beserta alasan perubahan jika berbeda dari rencana. Setelah W4 selesai, formulir Work Report terbuka dengan kewajiban melampirkan minimal 1 foto dokumentasi lapangan privat dan opsional berita acara PDF.
 3. **Klaim Biaya & Konfirmasi Transfer (W6, W7, W9, W10):** Karyawan mengajukan klaim multi-item beserta foto struk/nota privat dan rekening bank tujuan (nomor otomatis `KLM-YYYY-XXXX`). Direktur meninjau dan mencentang item yang disetujui secara parsial (total dihitung ulang di server), lalu mengunggah bukti transfer. Setelah berstatus `claimed`, data klaim terkunci permanen oleh validasi server dan trigger basis data.
@@ -28,7 +27,7 @@ Aplikasi dashboard manajemen operasional internal berbasis web untuk **PT Putra 
   - `docs/specs/` — Spesifikasi tampilan antarmuka.
 - **Otomasi (`.github/workflows/`):** Pemeriksaan tipe TypeScript, kompilasi produksi, dan pengujian unit otomatis pada setiap pembaruan.
 
-## Status Verifikasi Kualitas & Keamanan (v1.2.0)
+## Status Verifikasi Kualitas & Keamanan 
 | Pengujian / Pemeriksaan | Hasil Terukur |
 | :--- | :--- |
 | Build Produksi (`npm run build`) | Lulus 0 error (`tsc` backend + `tsc -b && vite build` frontend) |

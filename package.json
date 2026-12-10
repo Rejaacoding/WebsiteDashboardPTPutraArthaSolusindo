@@ -1,6 +1,6 @@
 {
   "name": "kantor-pt-putra-artha-solusindo",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Sistem Operasional Internal PT Putra Artha Solusindo (Penjadwalan Kerja, Laporan Lapangan, dan Klaim Biaya Operasional).",
   "scripts": {

@@ -19,17 +19,18 @@ const SIZE_CLASSES: Record<"sm" | "md" | "lg" | "xl", string> = {
 export function MascotSprite({
   frame,
   size = "lg",
+  animate = true,
   className = "",
 }: {
   frame: MascotFrame;
   size?: "sm" | "md" | "lg" | "xl";
+  animate?: boolean;
   className?: string;
 }) {
   return (
     <span
-      role="img"
       aria-hidden="true"
-      className={`inline-block shrink-0 bg-no-repeat ${SIZE_CLASSES[size]} ${className}`.trim()}
+      className={`inline-block shrink-0 bg-no-repeat ${animate ? "pas-bob" : ""} ${SIZE_CLASSES[size]} ${className}`.trim()}
       style={{
         backgroundImage: "url('/brand/mascot-sprite.png')",
         backgroundSize: "700% 100%",

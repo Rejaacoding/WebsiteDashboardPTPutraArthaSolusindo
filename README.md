@@ -1,63 +1,45 @@
 # Sistem Operasional Internal PT Putra Artha Solusindo
 
-## Tentang Aplikasi Ini
-Website ini adalah **aplikasi dashboard manajemen operasional kantor berbasis web** yang dibangun khusus untuk kebutuhan kerja internal **PT Putra Artha Solusindo**. Aplikasi ini menghubungkan aktivitas lapangan para teknisi dan staf dengan pimpinan perusahaan (Direktur) dalam satu sistem terpadu yang dapat diakses melalui browser komputer maupun ponsel.
+Aplikasi dashboard manajemen operasional internal berbasis web untuk **PT Putra Artha Solusindo**. Sistem ini menghubungkan tim lapangan (teknisi, presales, administrasi, dan magang) dengan Direktur dalam satu alur kerja terpadu: penjadwalan kerja, pencatatan jam aktual, laporan lapangan (Work Report), serta pengajuan dan pencairan klaim biaya.
 
-## Tujuan Pembuatan Aplikasi
-Sebelumnya, pelaporan jadwal kerja harian tim di luar kantor dilakukan secara terpisah melalui pesan chat, sehingga pimpinan kesulitan memastikan ketersediaan personel saat ada permintaan pekerjaan baru dari klien. Aplikasi ini dibuat dengan tiga tujuan utama:
-1. **Transparansi Ketersediaan Tim:** Memudahkan Direktur (Mas Hanif dan Mas Topan) melihat jadwal serta beban kerja seluruh karyawan secara langsung agar pembagian tugas tidak saling bentrok.
-2. **Tertib Dokumentasi Pekerjaan Lapangan:** Mencatat rencana jadwal kerja, jam selesai aktual di lapangan, hingga laporan hasil pekerjaan beserta bukti foto lokasi secara terstruktur.
-3. **Keamanan dan Kejelasan Pencairan Biaya (Klaim):** Merapikan pengajuan uang makan, transportasi, akomodasi, maupun pembelian material darurat beserta bukti nota dan bukti transfer dana dari perusahaan.
+> **Sifat Aplikasi:** Internal / privat perusahaan (`robots.txt` diatur `Disallow: /` serta header `X-Robots-Tag: noindex, nofollow` agar tidak terindeks mesin pencari publik).
 
-## Fungsi Utama Aplikasi
-### 1. Fungsi untuk Karyawan (Teknisi, Presales, Administrasi, dan Magang)
-- **Dashboard dan Kalender Pribadi (W1):** Melihat jadwal kerja yang sudah disetujui serta daftar pengajuan yang perlu segera ditindaklanjuti atau direvisi.
-- **Pengajuan Jadwal Kerja (W2):** Mengisi rencana pekerjaan (nama pekerjaan, lokasi klien, kategori, tanggal dan jam rencana, serta rekan kerja), memeriksa bentrok jadwal secara otomatis, lalu menyimpannya sebagai konsep sementara (Draft) atau mengirimkannya untuk disetujui.
-- **Pencatatan Selesai Kerja dan Jam Aktual (W4):** Menandai pekerjaan yang telah selesai, mengisi waktu selesai sebenarnya, menghitung selisih durasi dari rencana awal, dan menulis alasan apabila jam selesai berubah.
-- **Laporan Kerja Lapangan / Work Report (W5):** Terbuka setelah pekerjaan ditandai selesai pada tahap W4. Karyawan menuliskan ringkasan hasil pekerjaan, status hasil, kendala lapangan, serta wajib melampirkan minimal satu foto dokumentasi lokasi.
-- **Pengajuan dan Pemantauan Klaim Biaya (W6 dan W7):** Mengajukan rincian biaya operasional dengan nomor klaim otomatis (`KLM-YYYY-XXXX`), mengunggah foto struk/nota ke penyimpanan privat, merevisi klaim yang ditolak, dan melihat bukti transfer dana saat klaim selesai dibayarkan.
-- **Profil dan Rekening Bank:** Menyimpan informasi rekening bank pribadi yang otomatis tercatat saat mengajukan klaim biaya.
+## Tujuan dan Alur Bisnis Operasional (Non-Cuti)
+1. **Visibilitas Ketersediaan Tim (W1, W2, W8, W11):** Karyawan mengajukan jadwal kerja sebagai konsep sementara (`draft`) atau kirim persetujuan (`pending`) dengan cek bentrok otomatis. Direktur (Mas Hanif dan Mas Topan) menyetujui atau menolak (wajib disertai alasan agar dapat direvisi dan dikirim ulang). Jadwal yang disetujui tampil di Kalender Karyawan dan Kalender Tim untuk memantau beban kerja seluruh personel.
+2. **Pencatatan Selesai Aktual & Laporan Lapangan (W4, W5):** Setelah pekerjaan selesai, karyawan mencatat jam selesai aktual beserta alasan perubahan jika berbeda dari rencana. Setelah W4 selesai, formulir Work Report terbuka dengan kewajiban melampirkan minimal 1 foto dokumentasi lapangan privat dan opsional berita acara PDF.
+3. **Klaim Biaya & Konfirmasi Transfer (W6, W7, W9, W10):** Karyawan mengajukan klaim multi-item beserta foto struk/nota privat dan rekening bank tujuan (nomor otomatis `KLM-YYYY-XXXX`). Direktur meninjau dan mencentang item yang disetujui secara parsial (total dihitung ulang di server), lalu mengunggah bukti transfer. Setelah berstatus `claimed`, data klaim terkunci permanen oleh validasi server dan trigger basis data.
+4. **Rekap & Ringkasan Eksekutif (W11):** Direktur memantau antrean persetujuan, total nominal klaim (menunggu, siap transfer, sudah ditransfer), rekapitulasi pekerjaan per teknisi, rekap operasional per periode (`Bulan ini`, `3 bulan`, `Tahun 2026`), serta mengekspor rekap klaim ke berkas CSV.
+5. **Modul Cuti (W3):** Sengaja ditunda sesuai arahan manajemen dan tidak ditampilkan di antarmuka hingga kebijakan jatah cuti ditetapkan.
 
-### 2. Fungsi untuk Direktur (Pimpinan Perusahaan)
-- **Dashboard dan Antrean Persetujuan (W8):** Meninjau seluruh pengajuan jadwal kerja karyawan untuk disetujui atau ditolak (penolakan wajib disertai alasan agar karyawan tahu bagian mana yang harus diperbaiki).
-- **Pemeriksaan Klaim Per Item (W9):** Memeriksa rincian pengeluaran dan foto nota karyawan melalui tautan privat, mencentang item biaya yang disetujui, sementara sistem menghitung ulang total nominal yang disetujui secara otomatis di server.
-- **Konfirmasi Transfer Dana (W10):** Mencatat tanggal dan jam transfer serta mengunggah bukti transfer bank. Setelah dikonfirmasi, status klaim berubah menjadi selesai dibayarkan (`claimed`) dan terkunci permanen agar data keuangan tidak dapat diubah lagi.
-- **Kalender Tim, Tinjauan Laporan Kerja, dan Rekap (W11):** Memantau ketersediaan seluruh karyawan dalam tampilan kalender tim, memeriksa laporan kerja lapangan, melihat ringkasan operasional, serta mengunduh laporan klaim ke format berkas tabel (CSV) untuk kebutuhan pembukuan.
+## Alamat Akses dan Dokumentasi Layanan
+- **Frontend Produksi:** https://kantorptpas.vercel.app
+- **Backend API Produksi (Region `sin1` Singapura):** https://pas-dashboard-backend.vercel.app
+- **Dokumentasi Swagger Interaktif:** https://pas-dashboard-backend.vercel.app/api-docs
+- **Spesifikasi Impor Postman:** `docs/postman/openapi-spec.json`
 
-## Alamat Akses Aplikasi dan Dokumentasi Layanan
-- **Website Utama:** https://kantorptpas.vercel.app
-- **Server Layanan Data (Backend):** https://pas-dashboard-backend.vercel.app
-- **Dokumentasi Layanan Interaktif (Swagger):** https://pas-dashboard-backend.vercel.app/api-docs
-- **Berkas Ekspor Postman:** `docs/postman/openapi-spec.json`
+## Stack Teknologi dan Struktur Repositori
+- **Frontend (`frontend/`):** React, TypeScript, Vite v8, Tailwind CSS, React Router DOM, Lucide React, dengan pemecahan bundel per rute (`React.lazy`).
+- **Backend (`backend/`):** Node.js, Express, TypeScript, JWT (sesi 7 hari), validasi *magic bytes* berkas privat, rate limiting login, dan Vitest untuk pengujian unit.
+- **Data & Penyimpanan:** Supabase PostgreSQL beserta bucket privat `receipts-and-reports` dan `transfer-proofs` (diakses via Signed URL sementara).
+- **Dokumentasi (`docs/`):**
+  - `docs/decisions/` — Catatan keputusan arsitektur (`ADR-001` hingga `ADR-004`).
+  - `docs/postman/` — Berkas `openapi-spec.json` untuk impor langsung ke Postman.
+  - `docs/qa/` — Daftar skenario pengujian QA operasional non-cuti.
+  - `docs/specs/` — Spesifikasi tampilan antarmuka.
+- **Otomasi (`.github/workflows/`):** Pemeriksaan tipe TypeScript, kompilasi produksi, dan pengujian unit otomatis pada setiap pembaruan.
 
-## Status Progres Pengembangan (Fokus Operasional Non-Cuti)
-| Bagian Sistem | Status | Penjelasan Kondisi Saat Ini |
-| :--- | :--- | :--- |
-| Masuk Akun dan Hak Akses | Selesai | Sesi masuk berlaku selama 7 hari (1 minggu) untuk kenyamanan operasional harian, dilengkapi pembatasan percobaan masuk untuk keamanan |
-| Jadwal Kerja dan Kalender Tim (W1, W2, W8, W11) | Selesai | Simpan konsep sementara (Draft), kirim persetujuan, deteksi bentrok jadwal otomatis, tolak wajib alasan, revisi kirim ulang, dan tampilan ketersediaan tim |
-| Selesai Kerja dan Laporan Lapangan (W4, W5) | Selesai | Pencatatan jam aktual, penguncian formulir laporan kerja sebelum W4 selesai, dan syarat wajib minimal 1 foto dokumentasi privat |
-| Klaim Biaya dan Konfirmasi Transfer (W6-W10) | Selesai | Klaim banyak item sekaligus, unggah foto nota privat, revisi saat ditolak, verifikasi centang per item di server, unggah bukti transfer, serta penguncian permanen status `claimed` di server dan basis data |
-| Keamanan Penyimpanan Berkas Privat | Selesai | Validasi isi asli berkas (JPEG, PNG, WEBP, PDF maksimal 3 MB), kompresi otomatis foto besar sebelum unggah, dan pembacaan gambar via tautan sementara terenkripsi |
-| Pengujian Kualitas dan Otomasi | Selesai | 54 pengujian unit backend lulus (cakupan baris kode 76,27 persen), 8 skenario pengujian menyeluruh di server produksi lulus, serta pengecekan otomatis di GitHub Actions |
-| Modul Pengajuan Cuti (W3) | Ditunda | Sengaja belum diaktifkan sesuai arahan diskusi kantor hingga aturan jatah cuti tahunan ditetapkan oleh manajemen |
-
-## Penjelasan Kode Layar (W1 sampai W11)
-| Kode | Nama Modul | Pengguna | Fungsi Singkat | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| **W1** | Kalender Karyawan | Karyawan | Melihat jadwal kerja pribadi yang disetujui dan daftar tugas yang perlu ditindaklanjuti | Aktif |
-| **W2** | Ajukan Jadwal Kerja | Karyawan | Membuat pengajuan rencana kerja lapangan (Draft atau Pending) dengan cek bentrok otomatis | Aktif |
-| **W3** | Ajukan Cuti | Karyawan | Pengajuan permohonan cuti dan pemantauan sisa kuota cuti | Ditunda |
-| **W4** | Tandai Selesai & Jam Aktual | Karyawan | Menandai pekerjaan selesai dan mencatat waktu selesai sebenarnya beserta alasan jika berubah | Aktif |
-| **W5** | Laporan Kerja (Work Report) | Karyawan | Mengisi hasil pekerjaan lapangan, kendala, dan wajib mengunggah minimal 1 foto lokasi | Aktif |
-| **W6** | Ajukan Klaim Biaya | Karyawan | Mencatat daftar biaya operasional beserta foto nota/struk untuk diganti perusahaan | Aktif |
-| **W7** | Daftar Klaim Saya | Karyawan | Memantau status pengajuan klaim, melakukan revisi bila ditolak, dan melihat bukti transfer | Aktif |
-| **W8** | Antrean Persetujuan | Direktur | Menyetujui atau menolak pengajuan jadwal kerja karyawan beserta catatan alasan | Aktif |
-| **W9** | Tinjau Klaim Biaya | Direktur | Memeriksa nota dan mencentang item biaya yang disetujui sebelum proses transfer | Aktif |
-| **W10** | Konfirmasi Transfer | Direktur | Mencatat waktu transfer, mengunggah bukti transfer, dan mengunci status klaim secara permanen | Aktif |
-| **W11** | Kalender Tim & Rekap | Direktur | Memantau jadwal seluruh karyawan, meninjau laporan kerja, dan mengunduh rekap klaim (CSV) | Aktif |
+## Status Verifikasi Kualitas & Keamanan (v1.2.0)
+| Pengujian / Pemeriksaan | Hasil Terukur |
+| :--- | :--- |
+| Build Produksi (`npm run build`) | Lulus 0 error (`tsc` backend + `tsc -b && vite build` frontend) |
+| Unit Test Backend (`npm run test:coverage`) | **54/54 lulus**, cakupan baris kode **76,27%** (`schedule.service.ts` 91,85%, `claim.service.ts` 91,6%, `storage.service.ts` 88,13%) |
+| Pengujian E2E Produksi (`npm run verify:e2e`) | **8/8 alur operasional non-cuti lulus** (Login, upload privat & Signed URL, Jadwal, W4-W5, Klaim W6-W9, Transfer W10 & kunci mutasi, Ringkasan Direktur) |
+| Audit Dependensi Frontend (`npm --prefix frontend audit --omit=dev`) | **0 kerentanan** |
+| Keamanan Header HTTP (`frontend/vercel.json`) | **6/6 header aktif**: `Strict-Transport-Security`, `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, ditambah `X-Robots-Tag: noindex, nofollow` |
+| Bundel Awal Frontend | Turun dari 576,14 kB (146,09 kB gzip) menjadi ~284 kB (~90 kB gzip) |
 
 ## Daftar Akun Terdaftar
-Kata sandi akun demo tersedia langsung pada halaman masuk aplikasi dan tidak dicantumkan di repositori ini demi keamanan.
+Kata sandi akun uji tersedia langsung pada dropdown **Akun Simulasi Pengembangan** di halaman masuk aplikasi dan tidak disimpan di repositori.
 
 | Email | Peran | Jabatan |
 | :--- | :--- | :--- |
@@ -69,23 +51,16 @@ Kata sandi akun demo tersedia langsung pada halaman masuk aplikasi dan tidak dic
 | `damar@pas.local` | Karyawan | Magang |
 | `reza@pas.local` | Karyawan | Magang |
 
-## Teknologi dan Struktur Folder
-- **`frontend/`:** Antarmuka pengguna menggunakan React, TypeScript, Vite, dan Tailwind CSS.
-- **`backend/`:** Server layanan data menggunakan Node.js, Express, TypeScript, dan basis data PostgreSQL + penyimpanan berkas privat Supabase.
-- **`docs/`:** Dokumentasi proyek yang tertata dalam empat sub-folder: `decisions/` (catatan keputusan arsitektur), `postman/` (spesifikasi impor Postman), `qa/` (daftar skenario pengujian kualitas), dan `specs/` (spesifikasi tampilan).
-- **`.github/workflows/`:** Otomasi pengujian dan kompilasi setiap kali ada pembaruan kode.
-
 ## Perintah Pengembangan dan Verifikasi (Dari Root Proyek)
 | Perintah | Fungsi |
 | :--- | :--- |
 | `npm run dev:backend` | Menjalankan server backend secara lokal |
 | `npm run dev:frontend` | Menjalankan antarmuka frontend secara lokal |
 | `npm run test` | Menjalankan seluruh 54 pengujian unit backend |
-| `npm run test:coverage` | Menjalankan pengujian unit beserta laporan persentase cakupan kode |
+| `npm run test:coverage` | Menjalankan pengujian unit beserta laporan cakupan kode |
 | `npm run build` | Memeriksa tipe data TypeScript dan membangun bundel produksi backend serta frontend |
 | `npm run verify:e2e` | Menguji 8 alur operasional utama langsung pada server produksi |
 | `npm run audit:prod` | Memeriksa keamanan dependensi produksi backend dan frontend |
 
-## Panduan Tambahan
-- Panduan kontribusi dan setup lingkungan lokal: `CONTRIBUTING.md`
-- Catatan riwayat perubahan versi: `CHANGELOG.md`
+## Riwayat Perubahan
+Lihat catatan rilis lengkap per versi pada [`CHANGELOG.md`](CHANGELOG.md).

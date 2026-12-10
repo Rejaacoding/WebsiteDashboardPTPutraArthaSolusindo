@@ -114,7 +114,7 @@ export function LaporanTimPage() {
             type="button"
             onClick={() => void loadReports()}
             disabled={loading}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft disabled:opacity-50"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft disabled:opacity-50"
           >
             <RefreshCw
               className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
@@ -183,7 +183,7 @@ export function LaporanTimPage() {
               <button
                 type="button"
                 onClick={() => setStatusFilter("all")}
-                className="inline-flex min-h-[44px] items-center rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                className="inline-flex min-h-[44px] items-center rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
               >
                 Tampilkan semua laporan
               </button>
@@ -308,7 +308,7 @@ export function LaporanTimPage() {
                               report.document_path!
                             )
                           }
-                          className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-line bg-field px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                          className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-ctrl-border bg-field px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
                         >
                           <FileText
                             className="h-4 w-4 text-pr-text"

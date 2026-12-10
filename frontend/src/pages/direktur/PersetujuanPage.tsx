@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
@@ -345,7 +345,7 @@ export function PersetujuanPage() {
             type="button"
             onClick={() => void loadQueue()}
             disabled={loading}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft disabled:opacity-50"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft disabled:opacity-50"
           >
             <RefreshCw
               className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
@@ -413,7 +413,7 @@ export function PersetujuanPage() {
         </div>
       </div>
 
-      <section className="rounded-[18px] border border-line bg-card">
+      <section className="pas-stagger-in rounded-[18px] border border-line bg-card">
         <div className="flex flex-col gap-3 border-b border-line px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h2 className="text-[16px] font-extrabold text-ink">
@@ -468,7 +468,7 @@ export function PersetujuanPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Cari karyawan atau pengajuan"
-                className="min-h-[44px] w-full rounded-[12px] border border-line bg-field pl-10 pr-3.5 text-xs font-semibold text-ink transition-colors focus:border-pr focus:outline-none"
+                className="min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field pl-10 pr-3.5 text-xs font-semibold text-ink transition-colors focus:border-pr focus:outline-none"
               />
             </div>
           </div>
@@ -505,7 +505,7 @@ export function PersetujuanPage() {
                         setSearchQuery("");
                         setFilter("all");
                       }}
-                      className="inline-flex min-h-[44px] items-center justify-center rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft"
+                      className="inline-flex min-h-[44px] items-center justify-center rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft"
                     >
                       Tampilkan semua pengajuan
                     </button>
@@ -592,7 +592,7 @@ export function PersetujuanPage() {
                       <button
                         type="button"
                         onClick={() => setDetailItem(entry)}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-ctrl-border bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
                       >
                         <Eye className="h-4 w-4" aria-hidden="true" />
                         <span>Detail</span>
@@ -777,7 +777,7 @@ export function PersetujuanPage() {
               <button
                 type="button"
                 onClick={() => setDetailItem(null)}
-                className="min-h-[44px] rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft"
+                className="min-h-[44px] rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft"
               >
                 Tutup
               </button>
@@ -896,7 +896,7 @@ export function PersetujuanPage() {
               <button
                 type="button"
                 onClick={() => setDetailItem(null)}
-                className="min-h-[44px] rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft"
+                className="min-h-[44px] rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft"
               >
                 Tutup
               </button>
@@ -967,7 +967,7 @@ export function PersetujuanPage() {
                 if (rejectFormError) setRejectFormError(null);
               }}
               placeholder="Contoh: Prioritaskan kunjungan darurat ke klien lain terlebih dahulu."
-              className="mt-1.5 min-h-[96px] w-full rounded-[12px] border border-line bg-field px-3.5 py-2.5 text-sm text-ink transition-colors focus:border-pr focus:outline-none"
+              className="mt-1.5 min-h-[96px] w-full rounded-[12px] border border-ctrl-border bg-field px-3.5 py-2.5 text-sm text-ink transition-colors focus:border-pr focus:outline-none"
             />
             {rejectFormError && (
               <p
@@ -987,7 +987,7 @@ export function PersetujuanPage() {
                 setRejectTarget(null);
                 setRejectFormError(null);
               }}
-              className="min-h-[44px] rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft"
+              className="min-h-[44px] rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft"
             >
               Batal
             </button>

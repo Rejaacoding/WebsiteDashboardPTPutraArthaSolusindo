@@ -104,7 +104,7 @@ export function AppModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#17110c]/50 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(10,5,0,0.55)] p-4"
       onClick={onClose}
     >
       <div
@@ -115,18 +115,18 @@ export function AppModal({
         aria-describedby={subtitle ? subtitleId : undefined}
         tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
-        className={`w-full ${maxWidthClass} overflow-hidden rounded-[18px] border border-line bg-card text-ink shadow-modal focus:outline-none`}
+        className={`pas-pop w-full ${maxWidthClass} overflow-hidden rounded-[18px] border border-line bg-card text-ink shadow-modal focus:outline-none`}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
+        <div className="flex items-start justify-between gap-4 border-b border-line px-[18px] py-4">
           <div className="min-w-0">
             <h2
               id={titleId}
-              className="text-lg font-extrabold leading-6 text-ink"
+              className="text-[18px] font-extrabold leading-[1.3] text-ink"
             >
               {title}
             </h2>
             {subtitle && (
-              <p id={subtitleId} className="mt-0.5 text-sm text-muted">
+              <p id={subtitleId} className="mt-1 text-[14px] text-muted">
                 {subtitle}
               </p>
             )}
@@ -135,13 +135,13 @@ export function AppModal({
             type="button"
             aria-label="Tutup dialog"
             onClick={onClose}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] border border-line bg-card text-ink transition-colors hover:bg-soft"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] border border-ctrl-border bg-card text-ink transition-colors hover:bg-soft"
           >
-            <X className="h-5 w-5" aria-hidden="true" />
+            <X className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
           </button>
         </div>
 
-        <div className="max-h-[calc(100vh-8.5rem)] overflow-y-auto px-5 py-4">
+        <div className="max-h-[calc(100vh-8.5rem)] overflow-y-auto px-[18px] py-4">
           {children}
         </div>
       </div>

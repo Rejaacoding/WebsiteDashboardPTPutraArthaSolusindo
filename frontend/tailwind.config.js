@@ -1,4 +1,4 @@
-﻿/** @type {import('tailwindcss').Config} */
+/** @type {import('tailwindcss').Config} */
 export default {
   content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
   theme: {
@@ -7,6 +7,7 @@ export default {
         bg: "var(--bg)",
         card: "var(--card)",
         field: "var(--field)",
+        "field-login": "var(--field-login)",
         soft: "var(--soft)",
         line: "var(--line)",
         sb1: "var(--sb1)",
@@ -14,6 +15,7 @@ export default {
         ink: "var(--text)",
         muted: "var(--muted)",
         placeholder: "var(--placeholder)",
+        "placeholder-login": "var(--placeholder-login)",
         pr: "var(--pr)",
         "pr-hover": "var(--pr-hover)",
         "pr-text": "var(--pr-text)",
@@ -33,6 +35,7 @@ export default {
         "c-survey": "var(--c-survey)",
         "c-rapat": "var(--c-rapat)",
         "c-review": "var(--c-review)",
+        "c-laporan": "var(--c-laporan)",
         pending: "var(--pending)",
         "out-month": "var(--out-month)",
       },
@@ -43,6 +46,7 @@ export default {
         card: "18px",
         control: "12px",
         box: "14px",
+        profile: "16px",
         login: "28px",
       },
       boxShadow: {
@@ -50,6 +54,7 @@ export default {
         modal: "0 24px 48px rgba(23, 17, 12, 0.24)",
         "primary-cta": "0 10px 24px rgba(255, 100, 16, 0.35)",
         "card-hover": "0 12px 28px rgba(120, 50, 0, 0.12)",
+        "login-note": "0 12px 28px rgba(255, 100, 16, 0.35)",
       },
     },
   },

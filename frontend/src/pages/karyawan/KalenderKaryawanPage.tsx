@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   AlertCircle,
@@ -596,7 +596,7 @@ export function KalenderKaryawanPage() {
   const agendaSection = (
     <div className="space-y-4">
       {actionRequired.length > 0 && (
-        <section className="rounded-[18px] border border-pending/40 bg-warn/55 p-4 sm:p-5">
+        <section className="pas-stagger-in rounded-[18px] border border-pending/40 bg-warn/55 p-4 sm:p-5">
           <div className="flex items-center gap-2 text-wat">
             <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <h2 className="text-sm font-extrabold">
@@ -648,7 +648,7 @@ export function KalenderKaryawanPage() {
                     <button
                       type="button"
                       onClick={() => openEditModal(item)}
-                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-ctrl-border bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
                     >
                       <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                       Revisi Jadwal
@@ -669,7 +669,7 @@ export function KalenderKaryawanPage() {
         </section>
       )}
 
-      <section className="rounded-[18px] border border-line bg-card p-4 sm:p-5">
+      <section className="pas-stagger-in rounded-[18px] border border-line bg-card p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-[15px] font-extrabold text-ink">
             Semua Jadwal Kerja ({filteredList.length})
@@ -775,7 +775,7 @@ export function KalenderKaryawanPage() {
                       <Link
                         to="/karyawan/laporan-kerja"
                         state={{ completedScheduleId: item.id }}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-ctrl-border bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
                       >
                         <FileText
                           className="h-4 w-4 text-pr-text"
@@ -788,7 +788,7 @@ export function KalenderKaryawanPage() {
                       <button
                         type="button"
                         onClick={() => openEditModal(item)}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-ctrl-border bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
                       >
                         <Edit3 className="h-4 w-4" aria-hidden="true" />
                         Revisi
@@ -798,7 +798,7 @@ export function KalenderKaryawanPage() {
                       <button
                         type="button"
                         onClick={() => setDetailItem(item)}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[12px] border border-ctrl-border bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
                       >
                         Detail
                       </button>
@@ -897,14 +897,14 @@ export function KalenderKaryawanPage() {
             type="button"
             aria-label="Minggu sebelumnya"
             onClick={() => shiftWeek(-7)}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-line bg-card text-ink transition-colors hover:bg-soft"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-ctrl-border bg-card text-ink transition-colors hover:bg-soft"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={jumpToToday}
-            className="inline-flex min-h-[44px] items-center justify-center rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-[12px] border border-ctrl-border bg-card px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
           >
             Hari ini
           </button>
@@ -912,7 +912,7 @@ export function KalenderKaryawanPage() {
             type="button"
             aria-label="Minggu berikutnya"
             onClick={() => shiftWeek(7)}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-line bg-card text-ink transition-colors hover:bg-soft"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-ctrl-border bg-card text-ink transition-colors hover:bg-soft"
           >
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -935,7 +935,7 @@ export function KalenderKaryawanPage() {
 
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[280px_minmax(0,1fr)]">
         <aside className="order-2 space-y-4 xl:order-1">
-          <section className="rounded-[18px] border border-line bg-card p-4">
+          <section className="pas-stagger-in rounded-[18px] border border-line bg-card p-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-[15px] font-extrabold text-ink">
                 {MONTH_NAMES[miniMonth.month]} {miniMonth.year}
@@ -945,7 +945,7 @@ export function KalenderKaryawanPage() {
                   type="button"
                   aria-label="Bulan sebelumnya"
                   onClick={() => shiftMiniMonth(-1)}
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-line bg-card text-ink transition-colors hover:bg-soft"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-ctrl-border bg-card text-ink transition-colors hover:bg-soft"
                 >
                   <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -953,7 +953,7 @@ export function KalenderKaryawanPage() {
                   type="button"
                   aria-label="Bulan berikutnya"
                   onClick={() => shiftMiniMonth(1)}
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-line bg-card text-ink transition-colors hover:bg-soft"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-ctrl-border bg-card text-ink transition-colors hover:bg-soft"
                 >
                   <ChevronRight className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -1009,7 +1009,7 @@ export function KalenderKaryawanPage() {
             </div>
           </section>
 
-          <section className="rounded-[18px] border border-line bg-card p-4">
+          <section className="pas-stagger-in rounded-[18px] border border-line bg-card p-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-[15px] font-extrabold text-ink">
                 {selectedDateKey === todayKey
@@ -1063,7 +1063,7 @@ export function KalenderKaryawanPage() {
             )}
           </section>
 
-          <section className="rounded-[18px] border border-line bg-card p-4">
+          <section className="pas-stagger-in rounded-[18px] border border-line bg-card p-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-[15px] font-extrabold text-ink">
                 Rincian waktu · Minggu ini
@@ -1106,7 +1106,7 @@ export function KalenderKaryawanPage() {
         <div className="order-1 min-w-0 xl:order-2">
           {activeView === "week" && (
             <>
-              <section className="hidden overflow-hidden rounded-[18px] border border-line bg-card p-4 md:block sm:p-5">
+              <section className="pas-stagger-in hidden overflow-hidden rounded-[18px] border border-line bg-card p-4 md:block sm:p-5">
                 {loading ? (
                   <LoadingCardSkeleton
                     rows={5}
@@ -1271,7 +1271,7 @@ export function KalenderKaryawanPage() {
           )}
 
           {activeView === "month" && (
-            <section className="rounded-[18px] border border-line bg-card p-4 sm:p-5">
+            <section className="pas-stagger-in rounded-[18px] border border-line bg-card p-4 sm:p-5">
               {loading ? (
                 <LoadingCardSkeleton rows={5} label="Memuat kalender bulan..." />
               ) : (
@@ -1285,7 +1285,7 @@ export function KalenderKaryawanPage() {
                         type="button"
                         aria-label="Bulan sebelumnya"
                         onClick={() => shiftMiniMonth(-1)}
-                        className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-line bg-card text-ink hover:bg-soft"
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-ctrl-border bg-card text-ink hover:bg-soft"
                       >
                         <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                       </button>
@@ -1293,7 +1293,7 @@ export function KalenderKaryawanPage() {
                         type="button"
                         aria-label="Bulan berikutnya"
                         onClick={() => shiftMiniMonth(1)}
-                        className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-line bg-card text-ink hover:bg-soft"
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-ctrl-border bg-card text-ink hover:bg-soft"
                       >
                         <ChevronRight className="h-4 w-4" aria-hidden="true" />
                       </button>
@@ -1448,7 +1448,7 @@ export function KalenderKaryawanPage() {
                   required
                   value={actualStart}
                   onChange={(e) => setActualStart(e.target.value)}
-                  className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
+                  className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
                 />
               </div>
               <div>
@@ -1464,7 +1464,7 @@ export function KalenderKaryawanPage() {
                   required
                   value={actualEnd}
                   onChange={(e) => setActualEnd(e.target.value)}
-                  className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
+                  className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
                 />
               </div>
             </div>
@@ -1502,7 +1502,7 @@ export function KalenderKaryawanPage() {
                   value={changeReason}
                   onChange={(e) => setChangeReason(e.target.value)}
                   placeholder="Contoh: Menunggu akses ruang server dari PIC klien"
-                  className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
+                  className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
                 />
               </div>
             )}
@@ -1518,7 +1518,7 @@ export function KalenderKaryawanPage() {
                 <button
                   type="button"
                   onClick={() => setCompletingItem(null)}
-                  className="min-h-[44px] rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft"
+                  className="min-h-[44px] rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft"
                 >
                   Batal
                 </button>
@@ -1579,7 +1579,7 @@ export function KalenderKaryawanPage() {
                 required
                 value={editTitle}
                 onChange={(e) => setEditTitle(e.target.value)}
-                className="mt-1 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
+                className="mt-1 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
               />
             </div>
 
@@ -1597,7 +1597,7 @@ export function KalenderKaryawanPage() {
                   required
                   value={editLocation}
                   onChange={(e) => setEditLocation(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
+                  className="mt-1 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
                 />
               </div>
               <div>
@@ -1611,7 +1611,7 @@ export function KalenderKaryawanPage() {
                   id="edit-cat"
                   value={editCategory}
                   onChange={(e) => setEditCategory(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
+                  className="mt-1 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
                 >
                   {EDIT_CATEGORIES.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -1636,7 +1636,7 @@ export function KalenderKaryawanPage() {
                   required
                   value={editStart}
                   onChange={(e) => setEditStart(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
+                  className="mt-1 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
                 />
               </div>
               <div>
@@ -1652,7 +1652,7 @@ export function KalenderKaryawanPage() {
                   required
                   value={editEnd}
                   onChange={(e) => setEditEnd(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full rounded-[12px] border border-line bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
+                  className="mt-1 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
                 />
               </div>
             </div>
@@ -1669,7 +1669,7 @@ export function KalenderKaryawanPage() {
                 rows={2}
                 value={editDesc}
                 onChange={(e) => setEditDesc(e.target.value)}
-                className="mt-1 w-full rounded-[12px] border border-line bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
+                className="mt-1 w-full rounded-[12px] border border-ctrl-border bg-field px-3 py-2 text-sm text-ink focus:border-pr focus:outline-none"
               />
             </div>
 
@@ -1678,7 +1678,7 @@ export function KalenderKaryawanPage() {
                 type="button"
                 disabled={savingEdit}
                 onClick={() => void handleUpdateAndResubmit(false)}
-                className="min-h-[44px] rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft disabled:opacity-50"
+                className="min-h-[44px] rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft disabled:opacity-50"
               >
                 Simpan sebagai Draft
               </button>
@@ -1734,7 +1734,7 @@ export function KalenderKaryawanPage() {
               <button
                 type="button"
                 onClick={() => setDetailItem(null)}
-                className="min-h-[44px] rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft"
+                className="min-h-[44px] rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft"
               >
                 Tutup
               </button>

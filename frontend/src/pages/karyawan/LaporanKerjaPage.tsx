@@ -21,6 +21,7 @@ import {
   Send,
   Upload,
   X,
+  Lock,
 } from "lucide-react";
 import { AppModal } from "../../components/ui/AppModal";
 import { MascotSprite } from "../../components/ui/MascotSprite";
@@ -117,6 +118,12 @@ export function LaporanKerjaPage() {
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // W4 Modal: Tandai Pekerjaan Selesai
   const [w4Schedule, setW4Schedule] = useState<WorkScheduleItem | null>(null);
@@ -232,6 +239,7 @@ export function LaporanKerjaPage() {
   }, []);
 
   function openW4Modal(schedule: WorkScheduleItem) {
+    if (Date.now() < new Date(schedule.planned_end).getTime()) return;
     setW4Schedule(schedule);
     setActualStart(toLocalDateTimeInput(schedule.planned_start));
     setActualEnd(toLocalDateTimeInput(schedule.planned_end));
@@ -538,52 +546,76 @@ export function LaporanKerjaPage() {
           </div>
         ) : (
           <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
-            {approvedSchedules.map((item) => (
-              <div
-                key={item.id}
-                className="flex flex-col justify-between gap-3 rounded-[14px] border border-line bg-field p-4 transition-colors hover:border-pr"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <StatusPill tone="success">Disetujui</StatusPill>
-                    <span className="text-xs font-bold text-muted">
-                      {item.category}
-                    </span>
+            {approvedSchedules.map((item) => {
+              const isLocked = nowMs < new Date(item.planned_end).getTime();
+              return (
+                <div
+                  key={item.id}
+                  className="flex flex-col justify-between gap-3 rounded-[14px] border border-line bg-field p-4 transition-colors hover:border-pr"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <StatusPill tone={isLocked ? "info" : "success"}>
+                        {isLocked ? "Sedang berlangsung" : "Siap diselesaikan"}
+                      </StatusPill>
+                      <span className="text-xs font-bold text-muted">
+                        {item.category}
+                      </span>
+                    </div>
+                    <h3 className="mt-2.5 text-sm font-extrabold text-ink">
+                      {item.title}
+                    </h3>
+                    <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+                      <MapPin
+                        className="h-3.5 w-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{item.client_location}</span>
+                    </p>
+                    <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+                      <Clock
+                        className="h-3.5 w-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {formatDateTimeWIB(item.planned_start)} sampai{" "}
+                        {formatDateTimeWIB(item.planned_end)}
+                      </span>
+                    </p>
                   </div>
-                  <h3 className="mt-2.5 text-sm font-extrabold text-ink">
-                    {item.title}
-                  </h3>
-                  <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-                    <MapPin
-                      className="h-3.5 w-3.5 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span className="truncate">{item.client_location}</span>
-                  </p>
-                  <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-                    <Clock
-                      className="h-3.5 w-3.5 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span>
-                      {formatDateTimeWIB(item.planned_start)} sampai{" "}
-                      {formatDateTimeWIB(item.planned_end)}
-                    </span>
-                  </p>
-                </div>
 
-                <div className="pt-1">
-                  <button
-                    type="button"
-                    onClick={() => openW4Modal(item)}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[12px] bg-pr px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-pr-hover sm:w-auto"
-                  >
-                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                    <span>Tandai pekerjaan selesai</span>
-                  </button>
+                  <div className="space-y-1.5 pt-1">
+                    {isLocked ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled
+                          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[12px] border border-ctrl-border bg-soft/70 px-4 py-2 text-xs font-bold text-muted opacity-80 sm:w-auto"
+                        >
+                          <Lock className="h-4 w-4" aria-hidden="true" />
+                          <span>Terkunci hingga waktu selesai</span>
+                        </button>
+                        <p className="text-[12px] font-medium text-muted">
+                          Terbuka otomatis pada{" "}
+                          <strong className="text-ink">
+                            {formatDateTimeWIB(item.planned_end)}
+                          </strong>
+                        </p>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => openW4Modal(item)}
+                        className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[12px] bg-pr px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-pr-hover sm:w-auto"
+                      >
+                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                        <span>Tandai pekerjaan selesai</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

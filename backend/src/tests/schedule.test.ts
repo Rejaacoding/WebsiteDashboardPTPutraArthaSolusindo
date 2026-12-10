@@ -56,10 +56,10 @@ describe("Schedule Service - Unit Tests Lengkap (W1, W2, W4, W8, W11)", () => {
     it("mengembalikan true jika rentang waktu saling bertabrakan", () => {
       expect(
         hasTimeOverlap(
-          "2026-12-09T09:00:00+07:00",
+          "2027-06-15T09:00:00+07:00",
           "2026-12-09T13:00:00+07:00",
           "2026-12-09T11:00:00+07:00",
-          "2026-12-09T15:00:00+07:00"
+          "2027-06-15T15:00:00+07:00"
         )
       ).toBe(true);
     });
@@ -67,15 +67,15 @@ describe("Schedule Service - Unit Tests Lengkap (W1, W2, W4, W8, W11)", () => {
     it("mengembalikan false jika jadwal berurutan tepat di jam selesai atau format tidak valid", () => {
       expect(
         hasTimeOverlap(
-          "2026-12-09T09:00:00+07:00",
-          "2026-12-09T12:00:00+07:00",
-          "2026-12-09T12:00:00+07:00",
-          "2026-12-09T15:00:00+07:00"
+          "2027-06-15T09:00:00+07:00",
+          "2027-06-15T12:00:00+07:00",
+          "2027-06-15T12:00:00+07:00",
+          "2027-06-15T15:00:00+07:00"
         )
       ).toBe(false);
 
       expect(
-        hasTimeOverlap("invalid-date", "2026-12-09T12:00:00+07:00", "2026-12-09T10:00:00+07:00", "2026-12-09T11:00:00+07:00")
+        hasTimeOverlap("invalid-date", "2027-06-15T12:00:00+07:00", "2026-12-09T10:00:00+07:00", "2026-12-09T11:00:00+07:00")
       ).toBe(false);
     });
   });
@@ -86,8 +86,8 @@ describe("Schedule Service - Unit Tests Lengkap (W1, W2, W4, W8, W11)", () => {
         title: "Instalasi Kabel Klien PSP",
         client_location: "PT PSP Surabaya",
         category: "Instalasi",
-        planned_start: "2026-12-09T09:00:00+07:00",
-        planned_end: "2026-12-09T14:00:00+07:00",
+        planned_start: "2027-06-15T09:00:00+07:00",
+        planned_end: "2027-06-15T14:00:00+07:00",
         participant_ids: [validUuid1],
       });
       expect(err).toBeNull();
@@ -107,7 +107,7 @@ describe("Schedule Service - Unit Tests Lengkap (W1, W2, W4, W8, W11)", () => {
           client_location: "B",
           category: "Instalasi",
           planned_start: "bukan-tanggal",
-          planned_end: "2026-12-09T12:00:00+07:00",
+          planned_end: "2027-06-15T12:00:00+07:00",
         })
       ).toBe("Format tanggal dan jam tidak valid.");
       expect(
@@ -115,8 +115,8 @@ describe("Schedule Service - Unit Tests Lengkap (W1, W2, W4, W8, W11)", () => {
           title: "A",
           client_location: "B",
           category: "Instalasi",
-          planned_start: "2026-12-09T14:00:00+07:00",
-          planned_end: "2026-12-09T12:00:00+07:00",
+          planned_start: "2027-06-15T14:00:00+07:00",
+          planned_end: "2027-06-15T12:00:00+07:00",
         })
       ).toBe("Waktu selesai rencana harus lebih akhir dari waktu mulai.");
       expect(
@@ -124,8 +124,8 @@ describe("Schedule Service - Unit Tests Lengkap (W1, W2, W4, W8, W11)", () => {
           title: "A",
           client_location: "B",
           category: "Instalasi",
-          planned_start: "2026-12-09T09:00:00+07:00",
-          planned_end: "2026-12-09T12:00:00+07:00",
+          planned_start: "2027-06-15T09:00:00+07:00",
+          planned_end: "2027-06-15T12:00:00+07:00",
           participant_ids: ["bukan-uuid"],
         })
       ).toContain("UUID");
@@ -136,19 +136,19 @@ describe("Schedule Service - Unit Tests Lengkap (W1, W2, W4, W8, W11)", () => {
       expect(
         validateCompleteSchedulePayload({
           actual_start: "invalid",
-          actual_end: "2026-12-09T12:00:00+07:00",
+          actual_end: "2027-06-15T12:00:00+07:00",
         })
       ).toContain("tidak valid");
       expect(
         validateCompleteSchedulePayload({
-          actual_start: "2026-12-09T15:00:00+07:00",
-          actual_end: "2026-12-09T12:00:00+07:00",
+          actual_start: "2027-06-15T15:00:00+07:00",
+          actual_end: "2027-06-15T12:00:00+07:00",
         })
       ).toContain("lebih akhir");
       expect(
         validateCompleteSchedulePayload({
-          actual_start: "2026-12-09T09:00:00+07:00",
-          actual_end: "2026-12-09T12:00:00+07:00",
+          actual_start: "2027-06-15T09:00:00+07:00",
+          actual_end: "2027-06-15T12:00:00+07:00",
         })
       ).toBeNull();
     });
@@ -162,8 +162,8 @@ describe("Schedule Service - Unit Tests Lengkap (W1, W2, W4, W8, W11)", () => {
             id: "s-1",
             title: "Instalasi CCTV",
             client_location: "Surabaya",
-            planned_start: "2026-12-10T08:00:00+07:00",
-            planned_end: "2026-12-10T12:00:00+07:00",
+            planned_start: "2026-01-10T08:00:00+07:00",
+            planned_end: "2026-01-10T12:00:00+07:00",
             status: "approved",
           },
         ],
@@ -173,8 +173,8 @@ describe("Schedule Service - Unit Tests Lengkap (W1, W2, W4, W8, W11)", () => {
 
       const res = await checkScheduleConflict(
         "emp-1",
-        "2026-12-10T10:00:00+07:00",
-        "2026-12-10T14:00:00+07:00",
+        "2026-01-10T10:00:00+07:00",
+        "2026-01-10T14:00:00+07:00",
         "s-self"
       );
       expect(chain.neq).toHaveBeenCalledWith("id", "s-self");
@@ -324,8 +324,8 @@ describe("Schedule Service - Unit Tests Lengkap (W1, W2, W4, W8, W11)", () => {
             data: {
               id: "s-1",
               created_by: "emp-lain",
-              planned_start: "2026-12-10T08:00:00+07:00",
-              planned_end: "2026-12-10T12:00:00+07:00",
+              planned_start: "2026-01-10T08:00:00+07:00",
+              planned_end: "2026-01-10T12:00:00+07:00",
               status: "approved",
             },
             error: null,
@@ -334,8 +334,8 @@ describe("Schedule Service - Unit Tests Lengkap (W1, W2, W4, W8, W11)", () => {
         .mockReturnValueOnce(makeChain({ data: null, error: null }));
 
       const forbidden = await completeSchedule("s-1", "emp-1", {
-        actual_start: "2026-12-10T08:00:00+07:00",
-        actual_end: "2026-12-10T12:00:00+07:00",
+        actual_start: "2026-01-10T08:00:00+07:00",
+        actual_end: "2026-01-10T12:00:00+07:00",
       });
       expect(forbidden.code).toBe(403);
 
@@ -344,16 +344,16 @@ describe("Schedule Service - Unit Tests Lengkap (W1, W2, W4, W8, W11)", () => {
           data: {
             id: "s-1",
             created_by: "emp-1",
-            planned_start: "2026-12-10T08:00:00+07:00",
-            planned_end: "2026-12-10T12:00:00+07:00",
+            planned_start: "2026-01-10T08:00:00+07:00",
+            planned_end: "2026-01-10T12:00:00+07:00",
             status: "pending",
           },
           error: null,
         })
       );
       const notApproved = await completeSchedule("s-1", "emp-1", {
-        actual_start: "2026-12-10T08:00:00+07:00",
-        actual_end: "2026-12-10T12:00:00+07:00",
+        actual_start: "2026-01-10T08:00:00+07:00",
+        actual_end: "2026-01-10T12:00:00+07:00",
       });
       expect(notApproved.code).toBe(400);
 
@@ -362,16 +362,16 @@ describe("Schedule Service - Unit Tests Lengkap (W1, W2, W4, W8, W11)", () => {
           data: {
             id: "s-1",
             created_by: "emp-1",
-            planned_start: "2026-12-10T08:00:00+07:00",
-            planned_end: "2026-12-10T12:00:00+07:00",
+            planned_start: "2026-01-10T08:00:00+07:00",
+            planned_end: "2026-01-10T12:00:00+07:00",
             status: "approved",
           },
           error: null,
         })
       );
       const missingReason = await completeSchedule("s-1", "emp-1", {
-        actual_start: "2026-12-10T08:00:00+07:00",
-        actual_end: "2026-12-10T14:00:00+07:00",
+        actual_start: "2026-01-10T08:00:00+07:00",
+        actual_end: "2026-01-10T14:00:00+07:00",
       });
       expect(missingReason.code).toBe(400);
       expect(missingReason.error).toContain("Alasan perubahan jam");
@@ -384,8 +384,8 @@ describe("Schedule Service - Unit Tests Lengkap (W1, W2, W4, W8, W11)", () => {
             data: {
               id: "s-1",
               created_by: "emp-owner",
-              planned_start: "2026-12-10T08:00:00+07:00",
-              planned_end: "2026-12-10T12:00:00+07:00",
+              planned_start: "2026-01-10T08:00:00+07:00",
+              planned_end: "2026-01-10T12:00:00+07:00",
               status: "approved",
             },
             error: null,
@@ -400,13 +400,50 @@ describe("Schedule Service - Unit Tests Lengkap (W1, W2, W4, W8, W11)", () => {
         );
 
       const res = await completeSchedule("s-1", "emp-member", {
-        actual_start: "2026-12-10T08:00:00+07:00",
-        actual_end: "2026-12-10T13:30:00+07:00",
+        actual_start: "2026-01-10T08:00:00+07:00",
+        actual_end: "2026-01-10T13:30:00+07:00",
         actual_change_reason: "Tambahan penarikan kabel UTP",
       });
       expect(res.error).toBeUndefined();
       expect(res.data?.status).toBe("completed");
       expect(res.data?.duration_diff_minutes).toBe(90);
+    });
+  });
+
+  describe("Aturan ketat waktu: anti-backdate & kunci W4 sebelum planned_end", () => {
+    it("menolak pengajuan jadwal pada tahun atau hari sebelumnya (2018)", () => {
+      const err = validateSchedulePayload({
+        title: "Instalasi Lama",
+        client_location: "Klien Lama",
+        category: "Instalasi",
+        planned_start: "2018-10-28T12:00:00+07:00",
+        planned_end: "2018-10-30T10:00:00+07:00",
+      });
+      expect(err).toContain("hari atau tahun sebelumnya");
+    });
+
+    it("menolak W4 completeSchedule (400) jika waktu sekarang belum mencapai planned_end", async () => {
+      const futureStart = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+      const futureEnd = new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString();
+      scheduleDb.from.mockReturnValueOnce(
+        makeChain({
+          data: {
+            id: "s-future",
+            created_by: "emp-1",
+            planned_start: futureStart,
+            planned_end: futureEnd,
+            status: "approved",
+          },
+          error: null,
+        })
+      );
+
+      const locked = await completeSchedule("s-future", "emp-1", {
+        actual_start: futureStart,
+        actual_end: futureEnd,
+      });
+      expect(locked.code).toBe(400);
+      expect(locked.error).toContain("belum mencapai waktu selesai rencana");
     });
   });
 });

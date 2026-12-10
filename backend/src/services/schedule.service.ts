@@ -25,6 +25,15 @@ export function hasTimeOverlap(
   return aStart < bEnd && aEnd > bStart;
 }
 
+// Batas awal hari ini dalam zona waktu WIB (00:00:00+07:00)
+export function getStartOfTodayWibMs(nowMs = Date.now()): number {
+  const wibOffsetMs = 7 * 60 * 60 * 1000;
+  const wibDate = new Date(nowMs + wibOffsetMs);
+  const y = wibDate.getUTCFullYear();
+  const m = String(wibDate.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(wibDate.getUTCDate()).padStart(2, "0");
+  return new Date(`${y}-${m}-${d}T00:00:00+07:00`).getTime();
+}
 // Fungsi murni validasi form pengajuan jadwal (W2)
 export function validateSchedulePayload(input: Partial<CreateScheduleInput>): string | null {
   if (!input.title?.trim()) return "Nama pekerjaan wajib diisi.";
@@ -43,6 +52,10 @@ export function validateSchedulePayload(input: Partial<CreateScheduleInput>): st
 
   if (end <= start) {
     return "Waktu selesai rencana harus lebih akhir dari waktu mulai.";
+  }
+
+  if (start < getStartOfTodayWibMs()) {
+    return "Tanggal mulai tidak boleh di hari atau tahun sebelumnya. Pilih hari ini atau tanggal ke depan.";
   }
 
     if (input.participant_ids !== undefined) {
@@ -188,7 +201,7 @@ export async function updateSchedule(
 ) {
   const { data: existing, error: fetchError } = await supabase
     .from("work_schedules")
-    .select("id, created_by, status")
+    .select("id, created_by, status, planned_start")
     .eq("id", scheduleId)
     .single();
 
@@ -249,7 +262,7 @@ export async function updateSchedule(
 export async function submitSchedule(scheduleId: string, userId: string) {
   const { data: existing, error: fetchError } = await supabase
     .from("work_schedules")
-    .select("id, created_by, status")
+    .select("id, created_by, status, planned_start")
     .eq("id", scheduleId)
     .single();
 
@@ -264,6 +277,16 @@ export async function submitSchedule(scheduleId: string, userId: string) {
   if (!["draft", "rejected"].includes(existing.status)) {
     return {
       error: "Jadwal sudah dikirim atau sudah diproses.",
+      code: 400,
+    };
+  }
+
+  if (
+    existing.planned_start &&
+    new Date(existing.planned_start).getTime() < getStartOfTodayWibMs()
+  ) {
+    return {
+      error: "Jadwal dengan tanggal sebelumnya tidak dapat dikirim. Silakan ubah ke hari ini atau tanggal ke depan.",
       code: 400,
     };
   }
@@ -405,6 +428,15 @@ export async function completeSchedule(
 
   const plannedStartMs = new Date(schedule.planned_start).getTime();
   const plannedEndMs = new Date(schedule.planned_end).getTime();
+
+  if (Date.now() < plannedEndMs) {
+    return {
+      error:
+        "Pekerjaan masih berlangsung dan belum mencapai waktu selesai rencana. Tombol tandai selesai akan terbuka setelah waktu rencana berakhir.",
+      code: 400,
+    };
+  }
+
   const actualStartMs = new Date(input.actual_start).getTime();
   const actualEndMs = new Date(input.actual_end).getTime();
 

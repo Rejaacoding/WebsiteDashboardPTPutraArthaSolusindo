@@ -313,6 +313,10 @@ export function KalenderKaryawanPage() {
   }
 
   function openCompleteModal(item: WorkScheduleItem) {
+    if (Date.now() < new Date(item.planned_end).getTime()) {
+      setErrorMsg("Pekerjaan belum mencapai waktu selesai rencana (" + formatDateTimeWIB(item.planned_end) + ").");
+      return;
+    }
     setCompletingItem(item);
     setActualStart(toLocalDateTimeInput(item.planned_start));
     setActualEnd(toLocalDateTimeInput(item.planned_end));

@@ -112,6 +112,30 @@ function assert(cond, msg) {
     assert(signedRes.status === 200 && (await fetch(signedRes.data.data.signed_url)).status === 200, "Signed URL gagal");
     console.log("[3/8 PASS] Upload gambar privat, validasi magic bytes, & Signed URL OK");
 
+    const wibNow = new Date(Date.now() + 7 * 60 * 60 * 1000);
+    const pad2 = (n) => String(n).padStart(2, "0");
+    const todayStr = `${wibNow.getUTCFullYear()}-${pad2(wibNow.getUTCMonth() + 1)}-${pad2(wibNow.getUTCDate())}`;
+    const startTodayIso = `${todayStr}T00:01:00+07:00`;
+    const endPastMs = Math.max(
+      new Date(startTodayIso).getTime() + 60_000,
+      Date.now() - 2 * 60_000
+    );
+    const endPastWib = new Date(endPastMs + 7 * 60 * 60 * 1000);
+    const endTodayIso = `${endPastWib.getUTCFullYear()}-${pad2(endPastWib.getUTCMonth() + 1)}-${pad2(endPastWib.getUTCDate())}T${pad2(endPastWib.getUTCHours())}:${pad2(endPastWib.getUTCMinutes())}:00+07:00`;
+
+    const backdateRes = await api("/api/schedules", {
+      method: "POST",
+      token: empToken,
+      body: {
+        title: "QA Backdate 2018",
+        client_location: "Surabaya",
+        category: "Survey",
+        planned_start: "2018-10-28T12:00:00+07:00",
+        planned_end: "2018-10-30T10:00:00+07:00",
+        submit_now: true,
+      },
+    });
+    assert(backdateRes.status === 400, `Backdate 2018 seharusnya ditolak 400, dapat ${backdateRes.status}`);
     const draftSched = await api("/api/schedules", {
       method: "POST",
       token: empToken,
@@ -119,8 +143,8 @@ function assert(cond, msg) {
         title: "[QA-VERIFY] Instalasi Access Point",
         client_location: "Sidoarjo QA",
         category: "Instalasi",
-        planned_start: "2026-12-30T08:00:00+07:00",
-        planned_end: "2026-12-30T12:00:00+07:00",
+        planned_start: startTodayIso,
+        planned_end: endTodayIso,
         submit_now: false,
       },
     });
@@ -137,15 +161,15 @@ function assert(cond, msg) {
         title: "[QA-VERIFY] Instalasi Access Point Revisi",
         client_location: "Sidoarjo QA",
         category: "Instalasi",
-        planned_start: "2026-12-30T09:00:00+07:00",
-        planned_end: "2026-12-30T13:00:00+07:00",
+        planned_start: startTodayIso,
+        planned_end: endTodayIso,
         submit_now: true,
       },
     })).status === 200, "Revisi jadwal gagal");
     assert((await api(`/api/schedules/${created.scheduleId}/approve`, { method: "PATCH", token: dirToken })).status === 200, "Approve jadwal gagal");
 
     const conflict = await api(
-      `/api/schedules/check-conflict?planned_start=${encodeURIComponent("2026-12-30T10:00:00+07:00")}&planned_end=${encodeURIComponent("2026-12-30T14:00:00+07:00")}`,
+      `/api/schedules/check-conflict?planned_start=${encodeURIComponent(startTodayIso)}&planned_end=${encodeURIComponent(endTodayIso)}`,
       { token: empToken }
     );
     assert(conflict.status === 200 && conflict.data.has_conflict === true, "Deteksi bentrok gagal");
@@ -155,8 +179,8 @@ function assert(cond, msg) {
       method: "PATCH",
       token: empToken,
       body: {
-        actual_start: "2026-12-30T09:00:00+07:00",
-        actual_end: "2026-12-30T14:00:00+07:00",
+        actual_start: startTodayIso,
+        actual_end: endTodayIso,
         actual_change_reason: "Penyesuaian titik kabel",
       },
     })).status === 200, "W4 complete gagal");

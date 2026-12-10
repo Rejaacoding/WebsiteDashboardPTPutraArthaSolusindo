@@ -215,6 +215,13 @@ function formatDurationLabel(startStr: string, endStr: string): string | null {
   return parts.join(" ") || "< 1 menit";
 }
 
+function getTodayWibMinInput(): string {
+  const wib = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  const y = wib.getUTCFullYear();
+  const m = String(wib.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(wib.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}T00:00`;
+}
 export function AjukanJadwalPage() {
   const currentUser = useCurrentUser();
   const navigate = useNavigate();
@@ -419,8 +426,12 @@ export function AjukanJadwalPage() {
     if (!clientLocation.trim()) {
       next.clientLocation = "Klien atau lokasi wajib diisi.";
     }
+    const minStartMs = new Date(fromLocalDateTimeInputToWIB(getTodayWibMinInput())).getTime();
     if (!plannedStart) {
       next.plannedStart = "Waktu mulai wajib diisi.";
+    } else if (new Date(fromLocalDateTimeInputToWIB(plannedStart)).getTime() < minStartMs) {
+      next.plannedStart =
+        "Tanggal mulai tidak boleh di hari atau tahun sebelumnya. Pilih hari ini atau tanggal ke depan.";
     }
     if (!plannedEnd) {
       next.plannedEnd = "Waktu selesai rencana wajib diisi.";
@@ -688,6 +699,7 @@ export function AjukanJadwalPage() {
               <input
                 id="sched-start"
                 type="datetime-local"
+                min={getTodayWibMinInput()}
                 required
                 value={plannedStart}
                 aria-invalid={Boolean(fieldErrors.plannedStart)}
@@ -720,6 +732,7 @@ export function AjukanJadwalPage() {
               <input
                 id="sched-end"
                 type="datetime-local"
+                min={plannedStart || getTodayWibMinInput()}
                 required
                 value={plannedEnd}
                 aria-invalid={Boolean(fieldErrors.plannedEnd)}

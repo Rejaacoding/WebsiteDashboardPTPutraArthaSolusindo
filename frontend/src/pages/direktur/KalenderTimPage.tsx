@@ -22,6 +22,7 @@ import {
 import { StatusPill } from "../../components/ui/StatusPill";
 import { UserAvatar } from "../../components/ui/UserAvatar";
 import { apiRequest } from "../../lib/api";
+import { useWibClock } from "../../lib/useWibClock";
 import { formatDateTimeWIB } from "../../lib/date";
 import { formatRupiah } from "../../lib/format";
 import type {
@@ -212,6 +213,7 @@ function ActivityIcon({ kind }: { kind: ActivityEntry["kind"] }) {
 }
 
 export function KalenderTimPage() {
+  const wibClockLabel = useWibClock();
   const todayKey = useMemo(() => getTodayWibKey(), []);
 
   const [allSchedules, setAllSchedules] = useState<WorkScheduleItem[]>([]);
@@ -317,6 +319,11 @@ export function KalenderTimPage() {
     });
   }, [visibleEmployees, calendarSchedules, windowStartKey, windowEndKey]);
 
+  const hasAnyBarsInWindow = useMemo(
+    () => employeeRows.some((row) => row.bars.length > 0),
+    [employeeRows]
+  );
+
   const recentActivities = useMemo<ActivityEntry[]>(() => {
     const entries: ActivityEntry[] = [];
 
@@ -387,7 +394,7 @@ export function KalenderTimPage() {
     <div className="space-y-4 pb-8">
       <PageHeader
         title="Kalender tim"
-        subtitle={`${rangeLabel} · GMT +7`}
+        subtitle={wibClockLabel}
         mascot="m4"
         actions={
           <div className="flex flex-wrap items-center gap-2 rounded-[12px] border border-line bg-card px-3 py-2 text-xs font-bold text-ink">
@@ -481,7 +488,7 @@ export function KalenderTimPage() {
 
       {loading ? (
         <LoadingCardSkeleton rows={5} label="Memuat jadwal tim..." />
-      ) : employeeRows.length === 0 ? (
+      ) : (employeeRows.length === 0 || (selectedEmployee === "all" && !hasAnyBarsInWindow)) ? (
         <EmptyStateCard
           icon={<Calendar className="h-5 w-5" aria-hidden="true" />}
           title="Belum ada jadwal tim untuk ditampilkan"

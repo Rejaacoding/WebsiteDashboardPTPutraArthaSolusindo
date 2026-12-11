@@ -3,9 +3,12 @@ import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   Calendar as CalendarIcon,
+  Check,
   ChevronLeft,
   ChevronRight,
+  Clock,
   FileText,
+  MapPin,
   MoreVertical,
   Plus,
 } from "lucide-react";
@@ -19,6 +22,7 @@ import {
 import { StatusPill, type StatusTone } from "../../components/ui/StatusPill";
 import { apiRequest } from "../../lib/api";
 import { formatDateTimeWIB } from "../../lib/date";
+import { useWibClock } from "../../lib/useWibClock";
 import { formatRupiah } from "../../lib/format";
 import type {
   ClaimStatus,
@@ -46,9 +50,6 @@ const MONTH_NAMES = [
   "November",
   "Desember",
 ];
-const AXIS_START_MIN = 8 * 60;
-const AXIS_END_MIN = 17 * 60;
-const AXIS_SPAN_MIN = AXIS_END_MIN - AXIS_START_MIN;
 
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
@@ -70,12 +71,6 @@ function getWibDateKey(iso: string): string {
   )}`;
 }
 
-function getWibMinutesOfDay(iso: string): number {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return AXIS_START_MIN;
-  const wib = new Date(d.getTime() + WIB_OFFSET_MS);
-  return wib.getUTCHours() * 60 + wib.getUTCMinutes();
-}
 
 function formatTimeWIB(iso: string): string {
   const d = new Date(iso);
@@ -243,6 +238,7 @@ export function DashboardKaryawanPage() {
   const user = useCurrentUser();
   const navigate = useNavigate();
   const todayKey = useMemo(() => getTodayWibKey(), []);
+  const wibClockLabel = useWibClock();
 
   const [schedules, setSchedules] = useState<WorkScheduleItem[]>([]);
   const [reports, setReports] = useState<WorkReportItem[]>([]);
@@ -527,61 +523,65 @@ export function DashboardKaryawanPage() {
         <>
           <div className="grid grid-cols-1 items-stretch gap-[18px] bg-transparent lg:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]">
             <section className="pas-stagger-in pas-card-hover flex flex-col rounded-[18px] border border-line bg-card p-[18px]">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-[16px] font-extrabold text-ink">
-                  Daftar jadwal kerja
-                </h2>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <h2 className="text-[19px] font-extrabold leading-tight text-ink">
+                    Tugas hari ini
+                  </h2>
+                  <span className="inline-flex h-[28px] min-w-[28px] items-center justify-center rounded-full bg-soft px-2.5 text-[13px] font-extrabold text-ink">
+                    {todaySchedules.length}
+                  </span>
+                </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <div
-                    role="tablist"
-                    aria-label="Filter jadwal kerja"
-                    className="inline-flex gap-1 rounded-[10px] bg-soft p-[3px]"
-                  >
-                    {(
-                      [
-                        { key: "today", label: "Hari ini" },
-                        { key: "week", label: "Pekan ini" },
-                        { key: "pending", label: "Menunggu" },
-                      ] as const
-                    ).map((tab, idx) => {
-                      const selected = activeTab === tab.key;
-                      return (
-                        <button
-                          key={tab.key}
-                          id={`dash-tab-${tab.key}`}
-                          type="button"
-                          role="tab"
-                          tabIndex={selected ? 0 : -1}
-                          aria-selected={selected}
-                          aria-controls={`dash-panel-${tab.key}`}
-                          onClick={() => setActiveTab(tab.key)}
-                          onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                          className={`min-h-[38px] rounded-[8px] px-3.5 py-2 text-[14px] font-bold transition-colors ${
-                            selected
-                              ? "bg-pr text-ink"
-                              : "text-ink hover:bg-white/60"
-                          }`}
-                        >
-                          {tab.label}
-                          {tab.key === "pending" && pendingSchedules.length > 0 && (
-                            <span className="ml-1.5 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-card px-1.5 text-[12px] font-extrabold text-ink">
-                              {pendingSchedules.length}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
+                <Link
+                  to="/karyawan/kalender?view=agenda"
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-[10px] px-2 text-[14px] font-extrabold text-pr-text transition-colors hover:bg-soft/70 hover:underline"
+                >
+                  <span>Lihat semua</span>
+                  <ArrowRight className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
+                </Link>
+              </div>
 
-                  <Link
-                    to="/karyawan/kalender"
-                    aria-label="Buka Kalender kerja"
-                    title="Buka Kalender kerja"
-                    className="inline-flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[10px] border border-ctrl-border bg-card text-ink transition-colors hover:bg-soft"
-                  >
-                    <MoreVertical className="h-[18px] w-[18px]" strokeWidth={2.2} aria-hidden="true" />
-                  </Link>
+              <div className="mt-3">
+                <div
+                  role="tablist"
+                  aria-label="Filter jadwal kerja"
+                  className="inline-flex w-full gap-1 rounded-[12px] bg-soft p-1 sm:w-auto"
+                >
+                  {(
+                    [
+                      { key: "today", label: "Hari ini" },
+                      { key: "week", label: "Pekan ini" },
+                      { key: "pending", label: "Menunggu" },
+                    ] as const
+                  ).map((tab, idx) => {
+                    const selected = activeTab === tab.key;
+                    return (
+                      <button
+                        key={tab.key}
+                        id={`dash-tab-${tab.key}`}
+                        type="button"
+                        role="tab"
+                        tabIndex={selected ? 0 : -1}
+                        aria-selected={selected}
+                        aria-controls={`dash-panel-${tab.key}`}
+                        onClick={() => setActiveTab(tab.key)}
+                        onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                        className={`min-h-[38px] flex-1 rounded-[10px] px-3.5 py-1.5 text-[14px] font-bold transition-colors sm:flex-none ${
+                          selected
+                            ? "bg-pr text-ink"
+                            : "text-ink hover:bg-white/60"
+                        }`}
+                      >
+                        {tab.label}
+                        {tab.key === "pending" && pendingSchedules.length > 0 && (
+                          <span className="ml-1.5 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-card px-1.5 text-[12px] font-extrabold text-ink">
+                            {pendingSchedules.length}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -591,7 +591,7 @@ export function DashboardKaryawanPage() {
                   id="dash-panel-today"
                   role="tabpanel"
                   aria-labelledby="dash-tab-today"
-                  className="pas-tab-panel flex flex-1 flex-col"
+                  className="pas-tab-panel mt-4 flex flex-1 flex-col"
                 >
                   {todaySchedules.length === 0 ? (
                     <div className="flex flex-1 flex-col items-center justify-center gap-2 px-3 py-6 text-center">
@@ -600,12 +600,12 @@ export function DashboardKaryawanPage() {
                         alt=""
                         width={760}
                         height={732}
-                        className="h-auto w-[150px] object-contain"
+                        className="h-auto w-[146px] object-contain"
                       />
-                      <p className="text-[20px] font-extrabold text-ink">
+                      <p className="text-[19px] font-extrabold text-ink">
                         Belum ada jadwal hari ini
                       </p>
-                      <p className="mb-2 max-w-[360px] text-[16px] text-muted">
+                      <p className="mb-2 max-w-[360px] text-[15px] text-muted">
                         Jadwal kerja yang sudah disetujui akan muncul di sini.
                       </p>
                       <Link
@@ -618,109 +618,122 @@ export function DashboardKaryawanPage() {
                     </div>
                   ) : (
                     <div className="flex flex-1 flex-col">
-                      <div className="flex flex-1 flex-col">
+                      <ul className="divide-y divide-line">
                         {todaySchedules.map((item) => {
                           const startKey = getWibDateKey(item.planned_start);
                           const endKey =
                             getWibDateKey(item.planned_end) || startKey;
-                          const rawStartMin =
-                            startKey === todayKey
-                              ? getWibMinutesOfDay(item.planned_start)
-                              : AXIS_START_MIN;
-                          const rawEndMin =
-                            endKey === todayKey
-                              ? getWibMinutesOfDay(item.planned_end)
-                              : AXIS_END_MIN;
-
-                          const clampedStart = Math.max(
-                            AXIS_START_MIN,
-                            Math.min(AXIS_END_MIN - 20, rawStartMin)
-                          );
-                          const clampedEnd = Math.max(
-                            clampedStart + 20,
-                            Math.min(AXIS_END_MIN, rawEndMin)
-                          );
-
-                          const leftPct =
-                            ((clampedStart - AXIS_START_MIN) / AXIS_SPAN_MIN) *
-                            100;
-                          const widthPct = Math.max(
-                            5,
-                            ((clampedEnd - clampedStart) / AXIS_SPAN_MIN) * 100
-                          );
-                          const barColor =
-                            item.status === "pending"
-                              ? "var(--pending)"
-                              : getCategoryColor(item.category);
+                          const isCompleted = item.status === "completed";
+                          const isPending = item.status === "pending";
+                          const catColor = isPending
+                            ? "var(--pending)"
+                            : getCategoryColor(item.category);
                           const timeRangeText =
                             startKey === todayKey && endKey === todayKey
-                              ? `${formatTimeWIB(item.planned_start)} - ${formatTimeWIB(item.planned_end)}`
+                              ? `${formatTimeWIB(item.planned_start)} - ${formatTimeWIB(item.planned_end)} WIB`
                               : formatShortRangeWIB(
                                   item.planned_start,
                                   item.planned_end
                                 );
 
                           return (
-                            <button
-                              key={item.id}
-                              type="button"
-                              onClick={() => navigate("/karyawan/kalender")}
-                              className="mb-[10px] grid w-full flex-1 grid-cols-1 items-center gap-2 rounded-[12px] border border-line bg-field px-4 py-3 text-left transition-colors hover:bg-soft sm:grid-cols-[180px_minmax(0,1fr)_120px] sm:gap-3.5"
-                            >
-                              <div className="min-w-0">
-                                <p
-                                  title={item.title}
-                                  className="truncate text-[15px] font-bold text-ink"
-                                >
-                                  {item.title}
-                                </p>
-                                <p className="truncate text-[13px] text-muted">
-                                  {item.category}
-                                </p>
-                              </div>
-
-                              <div className="relative h-3 w-full overflow-hidden rounded-[9px] bg-soft">
+                            <li key={item.id}>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  navigate("/karyawan/kalender?view=agenda")
+                                }
+                                className="group flex w-full items-start gap-3.5 rounded-[12px] px-2 py-3.5 text-left transition-colors hover:bg-field"
+                              >
                                 <span
-                                  className="pas-bar-grow absolute inset-y-0 rounded-[9px]"
-                                  style={{
-                                    left: `${leftPct}%`,
-                                    width: `${widthPct}%`,
-                                    backgroundColor: barColor,
-                                  }}
-                                />
-                              </div>
+                                  aria-hidden="true"
+                                  className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 ${
+                                    isCompleted
+                                      ? "border-[#1a7a42] bg-[#1a7a42] text-white"
+                                      : isPending
+                                        ? "border-dashed border-[#a36f00] bg-warn/40 text-wat"
+                                        : "border-ctrl-border bg-white text-muted group-hover:border-pr"
+                                  }`}
+                                >
+                                  {isCompleted ? (
+                                    <Check className="h-3.5 w-3.5" strokeWidth={2.8} />
+                                  ) : isPending ? (
+                                    <Clock className="h-3.5 w-3.5" strokeWidth={2.2} />
+                                  ) : null}
+                                </span>
 
-                              <span className="text-[15px] font-semibold text-muted sm:text-right">
-                                {timeRangeText}
-                              </span>
-                            </button>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-start justify-between gap-2">
+                                    <h3
+                                      className={`text-[16px] font-bold leading-snug ${
+                                        isCompleted
+                                          ? "text-muted line-through"
+                                          : "text-ink"
+                                      }`}
+                                    >
+                                      {item.title}
+                                    </h3>
+                                    <ChevronRight
+                                      className="mt-0.5 h-4 w-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-ink"
+                                      aria-hidden="true"
+                                    />
+                                  </div>
+
+                                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                                    <span className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#fff1e4] px-2.5 py-1 text-[13px] font-semibold text-ink">
+                                      <MapPin
+                                        className="h-3.5 w-3.5 shrink-0 text-pr-text"
+                                        aria-hidden="true"
+                                      />
+                                      <span className="max-w-[200px] truncate">
+                                        {item.client_location}
+                                      </span>
+                                    </span>
+
+                                    <span className="inline-flex items-center gap-1.5 rounded-[8px] bg-soft/75 px-2.5 py-1 text-[13px] font-semibold text-ink">
+                                      <span
+                                        aria-hidden="true"
+                                        className="h-2.5 w-2.5 shrink-0 rounded-[3px]"
+                                        style={{ backgroundColor: catColor }}
+                                      />
+                                      <span>{item.category}</span>
+                                    </span>
+
+                                    <span className="inline-flex items-center gap-1.5 rounded-[8px] border border-line bg-field px-2.5 py-1 text-[13px] font-semibold text-muted">
+                                      <Clock
+                                        className="h-3.5 w-3.5 shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                      <span>{timeRangeText}</span>
+                                    </span>
+                                  </div>
+                                </div>
+                              </button>
+                            </li>
                           );
                         })}
-                      </div>
+                      </ul>
 
-                      <div className="hidden grid-cols-[180px_minmax(0,1fr)_120px] items-center gap-3.5 px-4 pt-1 text-[13px] font-semibold text-muted sm:grid">
-                        <span />
-                        <div className="flex justify-between">
-                          <span>08</span>
-                          <span>10</span>
-                          <span>12</span>
-                          <span>14</span>
-                          <span>16</span>
-                        </div>
-                        <span />
+                      <div className="mt-auto pt-2">
+                        <Link
+                          to="/karyawan/ajukan-jadwal"
+                          className="inline-flex min-h-[44px] items-center gap-2 rounded-[10px] px-2 text-[14px] font-extrabold text-pr-text transition-colors hover:bg-soft/70 hover:underline"
+                        >
+                          <Plus className="h-4 w-4" strokeWidth={2.4} aria-hidden="true" />
+                          <span>Tambah jadwal kerja</span>
+                        </Link>
                       </div>
                     </div>
                   )}
                 </div>
               )}
-
               {activeTab === "week" && (
                 <div
                   key="week"
                   id="dash-panel-week"
                   role="tabpanel"
                   aria-labelledby="dash-tab-week"
-                  className="pas-tab-panel flex flex-1 flex-col divide-y divide-line"
+                  className="pas-tab-panel mt-4 flex flex-1 flex-col divide-y divide-line"
                 >
                   {weekRows.map((row) => (
                     <div
@@ -763,7 +776,7 @@ export function DashboardKaryawanPage() {
                   id="dash-panel-pending"
                   role="tabpanel"
                   aria-labelledby="dash-tab-pending"
-                  className="pas-tab-panel flex flex-1 flex-col"
+                  className="pas-tab-panel mt-4 flex flex-1 flex-col"
                 >
                   {pendingSchedules.length === 0 ? (
                     <EmptyStateCard
@@ -813,7 +826,7 @@ export function DashboardKaryawanPage() {
                   <h2 className="text-[16px] font-extrabold text-ink">
                     {MONTH_NAMES[miniMonth.month]} {miniMonth.year}
                   </h2>
-                  <p className="text-[13px] text-muted">GMT +7</p>
+                  <p className="text-[13px] font-medium text-muted">{wibClockLabel}</p>
                 </div>
 
                 <div className="flex items-center gap-1.5">

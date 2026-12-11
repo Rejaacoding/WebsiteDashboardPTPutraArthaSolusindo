@@ -1,3 +1,4 @@
+import { useWibClock } from "../../lib/useWibClock";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -13,6 +14,7 @@ import {
   MapPin,
   Plus,
   Send,
+  Lock,
 } from "lucide-react";
 import { AppModal } from "../../components/ui/AppModal";
 import { MascotSprite } from "../../components/ui/MascotSprite";
@@ -131,11 +133,6 @@ function getWeekDates(anchorKey: string): string[] {
   });
 }
 
-function formatMonthYearHeading(weekDates: string[]): string {
-  if (weekDates.length < 7) return "";
-  const mid = parseDateKey(weekDates[3]);
-  return `${MONTH_NAMES[mid.getUTCMonth()]} ${mid.getUTCFullYear()}`;
-}
 
 function formatWeekSpanBadge(weekDates: string[]): string {
   if (weekDates.length < 7) return "";
@@ -236,6 +233,7 @@ type CalendarView = "week" | "month" | "agenda";
 export function KalenderKaryawanPage() {
   const navigate = useNavigate();
   const todayKey = useMemo(() => getTodayWibKey(), []);
+  const wibClockLabel = useWibClock();
 
   const [schedules, setSchedules] = useState<WorkScheduleItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -325,9 +323,7 @@ export function KalenderKaryawanPage() {
   }
 
   function handleScheduleClick(item: WorkScheduleItem) {
-    if (item.status === "approved") {
-      openCompleteModal(item);
-    } else if (item.status === "draft" || item.status === "rejected") {
+    if (item.status === "draft" || item.status === "rejected") {
       openEditModal(item);
     } else {
       setDetailItem(item);
@@ -821,7 +817,7 @@ export function KalenderKaryawanPage() {
     <div className="space-y-4 pb-6">
       <PageHeader
         title="Kalender Kerja"
-        subtitle={`${formatMonthYearHeading(weekDates)} · GMT +7`}
+        subtitle={wibClockLabel}
         mascot="m3"
         actions={
           <div className="flex flex-wrap items-center gap-2.5">
@@ -1742,7 +1738,7 @@ export function KalenderKaryawanPage() {
               >
                 Tutup
               </button>
-              {detailItem.status === "completed" && (
+              {detailItem.status === "completed" ? (
                 <Link
                   to="/karyawan/laporan-kerja"
                   state={{ completedScheduleId: detailItem.id }}
@@ -1751,6 +1747,15 @@ export function KalenderKaryawanPage() {
                   <FileText className="h-4 w-4" aria-hidden="true" />
                   Buka Work Report
                 </Link>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  className="inline-flex min-h-[44px] cursor-not-allowed items-center gap-1.5 rounded-[12px] border border-ctrl-border bg-soft/75 px-4 py-2 text-xs font-bold text-muted opacity-80"
+                >
+                  <Lock className="h-4 w-4" aria-hidden="true" />
+                  Work Report dikunci
+                </button>
               )}
             </div>
           </div>

@@ -63,3 +63,10 @@ Kata sandi akun uji tersedia langsung pada dropdown **Akun Simulasi Pengembangan
 
 ## Riwayat Perubahan
 Lihat catatan rilis lengkap per versi pada [`CHANGELOG.md`](CHANGELOG.md).
+
+## Pembaruan v1.2.1 (Operasional & UI/UX Produksi)
+- **Aturan Ketat Jadwal & Laporan (WIB):** Menolak pengajuan jadwal tanggal lampau (*anti-backdate* WIB), mengunci tombol `Tandai pekerjaan selesai` (W4) hingga jam `planned_end` tercapai, mengunci `Work Report` hingga pekerjaan selesai, serta menambahkan konfirmasi saat mengajukan jadwal di hari libur (Sabtu/Minggu).
+- **Halaman Masuk Produksi:** Desain ilustrasi maskot terpusat untuk desktop dan mobile dengan identitas 2 baris `PT PUTRA ARTHA / SOLUSINDO` serta menghapus panel akun simulasi.
+- **Dashboard, Kalender, & Notifikasi Rekan Kerja:** Kartu `Tugas hari ini` dengan centang otomatis untuk pekerjaan selesai, tautan `Lihat semua` ke tab `Agenda`, jam WIB real-time, empty-state global `Tidak ada jadwal` di Kalender Tim, serta notifikasi & pop-up ajakan rekan kerja khusus karyawan.
+- **Form Laporan Kerja & Pengajuan Jadwal:** Flowchart horizontal penuh `Setelah dikirim` (1-2-3 seimbang kiri-tengah-kanan), area unggah `Foto dokumentasi` adaptif (penuh saat kosong, kompak setelah terunggah), dan kartu `Berita acara` sejajar `Kendala`.
+- **Navigasi Mobile & Profil Lengkap:** Bottom navigation *Minimal Clean* (ikon rumah untuk Beranda, header tetap `PT PUTRA ARTHA SOLUSINDO`), pop-up akun mobile bersih, pop-up tombol `Lainnya` terpisah untuk Direktur, rute profil lengkap Direktur (`/direktur/profil`), serta avatar maskot sesuai peran + unggah foto profil custom.

@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 
@@ -102,9 +103,9 @@ export function AppModal({
 
   if (!open) return null;
 
-  return (
+  return createPortal((
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(10,5,0,0.55)] p-4"
+      className="!m-0 fixed inset-0 z-[100] flex items-center justify-center bg-[rgba(10,5,0,0.6)] p-4"
       onClick={onClose}
     >
       <div
@@ -146,5 +147,5 @@ export function AppModal({
         </div>
       </div>
     </div>
-  );
+  ), document.body);
 }

@@ -314,6 +314,19 @@ export default function App() {
                 }
               />
               <Route
+                path="/direktur/profil"
+                element={
+                  user.role === "direktur" ? (
+                    <ProfilKaryawanPage
+                      user={user}
+                      onProfileUpdated={handleProfileUpdated}
+                    />
+                  ) : (
+                    <Navigate to={defaultHome} replace />
+                  )
+                }
+              />
+              <Route
                 path="/direktur/persetujuan"
                 element={
                   user.role === "direktur" ? (

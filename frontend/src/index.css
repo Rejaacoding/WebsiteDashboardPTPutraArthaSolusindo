@@ -316,3 +316,14 @@
     display: none !important;
   }
 }
+
+@keyframes pasChipFloat {
+  50% {
+    transform: translateY(-9px) rotate(var(--r, 0deg));
+  }
+}
+
+.pas-chip-float {
+  transform: rotate(var(--r, 0deg));
+  animation: pasChipFloat 5s ease-in-out infinite;
+}

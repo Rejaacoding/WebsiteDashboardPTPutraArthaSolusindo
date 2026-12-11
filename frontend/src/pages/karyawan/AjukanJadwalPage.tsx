@@ -7,13 +7,11 @@ import {
 } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  AlertCircle,
   AlertTriangle,
   Calendar as CalendarIcon,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Plus,
   Save,
   Send,
@@ -215,6 +213,22 @@ function formatDurationLabel(startStr: string, endStr: string): string | null {
   return parts.join(" ") || "< 1 menit";
 }
 
+function hasWeekendInRangeWib(startIso: string, endIso: string): boolean {
+  const startKey = getWibDateKey(startIso);
+  const endKey = getWibDateKey(endIso) || startKey;
+  if (!startKey) return false;
+  let cursor = startKey;
+  let guard = 0;
+  while (cursor <= endKey && guard < 62) {
+    const day = new Date(`${cursor}T00:00:00Z`).getUTCDay();
+    if (day === 0 || day === 6) return true;
+    const next = new Date(`${cursor}T00:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + 1);
+    cursor = next.toISOString().slice(0, 10);
+    guard++;
+  }
+  return false;
+}
 function getTodayWibMinInput(): string {
   const wib = new Date(Date.now() + 7 * 60 * 60 * 1000);
   const y = wib.getUTCFullYear();
@@ -249,12 +263,13 @@ export function AjukanJadwalPage() {
   const [loadingSchedules, setLoadingSchedules] = useState(true);
   const [schedulesError, setSchedulesError] = useState<string | null>(null);
 
-  const [conflicts, setConflicts] = useState<ConflictItem[]>([]);
+  const [, setConflicts] = useState<ConflictItem[]>([]);
   const [checkingConflict, setCheckingConflict] = useState(false);
-  const [conflictCheckError, setConflictCheckError] = useState<string | null>(
+  const [weekendConfirmOpen, setWeekendConfirmOpen] = useState(false);
+  const [, setConflictCheckError] = useState<string | null>(
     null
   );
-  const [usedClientFallback, setUsedClientFallback] = useState(false);
+  const [, setUsedClientFallback] = useState(false);
 
   const [confirmModal, setConfirmModal] = useState<
     "none" | "no-conflict" | "conflict"
@@ -457,6 +472,16 @@ export function AjukanJadwalPage() {
 
     const startIso = fromLocalDateTimeInputToWIB(plannedStart);
     const endIso = fromLocalDateTimeInputToWIB(plannedEnd);
+    if (hasWeekendInRangeWib(startIso, endIso)) {
+      setWeekendConfirmOpen(true);
+      return;
+    }
+
+    await proceedConflictCheck();
+  }
+  async function proceedConflictCheck() {
+    const startIso = fromLocalDateTimeInputToWIB(plannedStart);
+    const endIso = fromLocalDateTimeInputToWIB(plannedEnd);
 
     setCheckingConflict(true);
     setConflictCheckError(null);
@@ -594,7 +619,8 @@ export function AjukanJadwalPage() {
       />
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-        <form
+        <div className="space-y-4">
+          <form
           noValidate
           onSubmit={(e) => void runConflictCheckAndOpenModal(e)}
           className="space-y-4 rounded-[18px] border border-line bg-card p-5"
@@ -908,9 +934,74 @@ export function AjukanJadwalPage() {
             </button>
           </div>
         </form>
+          <section className="pas-stagger-in rounded-[18px] border border-line bg-card p-5">
+            <h2 className="text-[15px] font-extrabold text-ink">
+              Setelah dikirim
+            </h2>
+            <ol className="relative mt-4 grid grid-cols-1 gap-4 md:grid-cols-3 md:gap-6">
+              {/* Garis penghubung horizontal penuh dari langkah 1 ke 3 (desktop) */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none hidden md:block absolute left-3.5 right-3.5 top-[14px] h-[2px] bg-line"
+              />
+              {[
+                {
+                  step: 1,
+                  title: "Direktur menerima notifikasi",
+                  desc: "Pengajuan masuk ke daftar persetujuan Direktur",
+                },
+                {
+                  step: 2,
+                  title: "Disetujui atau ditolak (dengan alasan)",
+                  desc: "Pemeriksaan ketersediaan dan agenda tim",
+                },
+                {
+                  step: 3,
+                  title: "Anda menerima notifikasi hasilnya",
+                  desc: "Jadwal disetujui siap dijalankan dan dilaporkan",
+                },
+              ].map((item, idx) => {
+                const desktopAlign =
+                  idx === 0
+                    ? "md:items-start md:text-left"
+                    : idx === 1
+                      ? "md:items-center md:text-center"
+                      : "md:items-end md:text-right";
+
+                return (
+                  <li
+                    key={item.step}
+                    className={`relative flex items-start gap-3 md:flex-col md:gap-2.5 ${desktopAlign}`}
+                  >
+                    {/* Garis penghubung vertikal (mobile) */}
+                    {idx < 2 && (
+                      <span
+                        aria-hidden="true"
+                        className="md:hidden absolute left-[13px] top-[28px] -bottom-4 w-[2px] bg-line"
+                      />
+                    )}
+
+                    <span className="relative z-10 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-pr text-xs font-extrabold text-ink">
+                      {item.step}
+                    </span>
+
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-extrabold leading-snug text-ink">
+                        {item.title}
+                      </p>
+                      <p className="mt-0.5 text-[12px] leading-relaxed text-muted">
+                        {item.desc}
+                      </p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        </div>
 
         <aside className="space-y-4">
-          <section className="pas-stagger-in rounded-[18px] border border-line bg-card p-4">
+          <section className="pas-stagger-in flex h-full flex-col rounded-[18px] border border-line bg-card p-4">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h2 className="text-[15px] font-extrabold text-ink">
@@ -1025,11 +1116,11 @@ export function AjukanJadwalPage() {
                   {schedulesError}
                 </p>
               ) : agendaForDate.length === 0 ? (
-                <p className="mt-2.5 rounded-[12px] border border-dashed border-line bg-field px-3 py-3 text-center text-xs text-muted">
+                <p className="mt-3 flex min-h-[140px] flex-1 items-center justify-center rounded-[12px] border border-dashed border-line bg-field px-4 py-6 text-center text-xs text-muted">
                   Belum ada agenda pada tanggal ini.
                 </p>
               ) : (
-                <div className="mt-2.5 space-y-2">
+                <div className="mt-3 flex-1 space-y-2.5 overflow-y-auto pr-0.5">
                   {agendaForDate.map((item) => {
                     const meta = statusPillMeta(item.status);
                     return (
@@ -1067,147 +1158,7 @@ export function AjukanJadwalPage() {
             </div>
           </section>
 
-          <section className="pas-stagger-in rounded-[18px] border border-line bg-card p-4">
-            <h2 className="text-[15px] font-extrabold text-ink">
-              Setelah dikirim
-            </h2>
-            <ol className="mt-3 space-y-3">
-              {[
-                {
-                  step: 1,
-                  title: "Direktur menerima notifikasi",
-                  desc: "Pengajuan masuk ke daftar persetujuan Direktur",
-                },
-                {
-                  step: 2,
-                  title: "Disetujui atau ditolak (dengan alasan)",
-                  desc: "Pemeriksaan ketersediaan dan agenda tim",
-                },
-                {
-                  step: 3,
-                  title: "Anda menerima notifikasi hasilnya",
-                  desc: "Jadwal disetujui siap dijalankan dan dilaporkan",
-                },
-              ].map((item, idx) => (
-                <li key={item.step} className="relative flex items-start gap-3">
-                  {idx < 2 && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute left-3 top-6 h-5 w-px bg-line"
-                    />
-                  )}
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-pr text-xs font-extrabold text-ink">
-                    {item.step}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-ink">{item.title}</p>
-                    <p className="mt-0.5 text-[11px] text-muted">{item.desc}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </section>
-
-          <section className="pas-stagger-in rounded-[18px] border border-line bg-card p-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[15px] font-extrabold text-ink">
-                Cek bentrok jadwal
-              </h2>
-              <Clock className="h-4 w-4 text-muted" aria-hidden="true" />
-            </div>
-
-            {isInvalidRange ? (
-              <div
-                role="alert"
-                className="mt-3 rounded-[12px] bg-err p-3 text-xs text-nt"
-              >
-                <p className="font-bold">Rentang waktu tidak valid</p>
-                <p className="mt-0.5">
-                  Waktu selesai rencana harus lebih akhir daripada waktu mulai.
-                </p>
-              </div>
-            ) : !plannedStart || !plannedEnd ? (
-              <p className="mt-2.5 text-xs text-muted">
-                Pilih waktu mulai dan selesai rencana untuk memeriksa
-                ketersediaan jadwal secara otomatis.
-              </p>
-            ) : checkingConflict ? (
-              <p className="mt-2.5 text-xs font-semibold text-muted">
-                Memeriksa ketersediaan jadwal Anda...
-              </p>
-            ) : conflictCheckError ? (
-              <div
-                role="alert"
-                className="mt-3 flex items-start gap-2 rounded-[12px] bg-err p-3 text-xs text-nt"
-              >
-                <AlertCircle
-                  className="mt-0.5 h-4 w-4 shrink-0"
-                  aria-hidden="true"
-                />
-                <div>
-                  <p className="font-bold">Pemeriksaan bentrok gagal</p>
-                  <p className="mt-0.5">{conflictCheckError}</p>
-                </div>
-              </div>
-            ) : conflicts.length > 0 ? (
-              <div className="mt-3 rounded-[12px] bg-warn p-3 text-xs text-wat">
-                <div className="flex items-center gap-1.5 font-bold">
-                  <AlertTriangle
-                    className="h-4 w-4 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span>Terdeteksi {conflicts.length} jadwal bentrok</span>
-                </div>
-                {usedClientFallback && (
-                  <p className="mt-1 text-[11px]">
-                    Menggunakan data jadwal lokal karena pemeriksaan server
-                    sedang tidak tersedia.
-                  </p>
-                )}
-                <ul className="mt-2 space-y-2">
-                  {conflicts.map((c) => {
-                    const meta = statusPillMeta(c.status);
-                    return (
-                      <li
-                        key={c.id}
-                        className="rounded-[10px] border border-line bg-card p-2 text-ink"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold">{c.title}</span>
-                          <StatusPill tone={meta.tone}>
-                            {meta.label}
-                          </StatusPill>
-                        </div>
-                        <p className="mt-0.5 text-[11px] text-muted">
-                          {c.client_location} ·{" "}
-                          {formatDateTimeWIB(c.planned_start)} -{" "}
-                          {formatDateTimeWIB(c.planned_end)}
-                        </p>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            ) : (
-              <div className="mt-3 flex items-start gap-2 rounded-[12px] bg-ok p-3 text-xs text-okt">
-                <CheckCircle2
-                  className="mt-0.5 h-4 w-4 shrink-0"
-                  aria-hidden="true"
-                />
-                <div>
-                  <p className="font-bold">Tidak bentrok</p>
-                  <p className="mt-0.5">
-                    Rentang waktu tersedia pada jadwal aktif Anda.
-                  </p>
-                  {usedClientFallback && (
-                    <p className="mt-1 text-[11px]">
-                      Dicek terhadap daftar jadwal yang sudah dimuat.
-                    </p>
-                  )}
-                </div>
-              </div>
-            )}
-          </section>
+          
         </aside>
       </div>
 
@@ -1255,6 +1206,38 @@ export function AjukanJadwalPage() {
       </AppModal>
 
       {/* Modal: Jadwal bentrok */}
+            <AppModal
+        open={weekendConfirmOpen}
+        onClose={() => setWeekendConfirmOpen(false)}
+        title="Konfirmasi hari libur"
+        subtitle="Tanggal pengajuan mencakup hari Sabtu atau Minggu."
+      >
+        <div className="space-y-4">
+          <p className="text-sm font-semibold text-ink">
+            Apakah Anda yakin untuk mengajukan kerja di hari libur?
+          </p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setWeekendConfirmOpen(false)}
+              className="min-h-[44px] rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setWeekendConfirmOpen(false);
+                void proceedConflictCheck();
+              }}
+              className="min-h-[44px] rounded-[12px] bg-pr px-4 py-2 text-xs font-bold text-ink hover:bg-pr-hover"
+            >
+              Ya, lanjutkan
+            </button>
+          </div>
+        </div>
+      </AppModal>
+
       <AppModal
         open={confirmModal === "conflict"}
         onClose={() => setConfirmModal("none")}

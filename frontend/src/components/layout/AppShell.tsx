@@ -18,15 +18,19 @@ import {
   FileBarChart2,
   FilePlus2,
   FileSpreadsheet,
+  Home,
   LayoutDashboard,
   LogOut,
-  Menu,
+  ChevronRight,
+  MoreHorizontal,
   Plus,
   Receipt,
   ShieldCheck,
+  UserCircle2,
   Users,
   X,
 } from "lucide-react";
+import { UserAvatar } from "../ui/UserAvatar";
 import { apiRequest } from "../../lib/api";
 import type {
   ExpenseClaimItem,
@@ -125,6 +129,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "/direktur/klaim": "Klaim & transfer",
   "/direktur/laporan-tim": "Laporan tim",
   "/direktur/ringkasan": "Rekap",
+  "/direktur/profil": "Profil & Rekening",
 };
 
 function NotificationIcon({ kind }: { kind: NotificationKind }) {
@@ -152,6 +157,8 @@ export function AppShell({
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [invitePopup, setInvitePopup] = useState<{ id: string; title: string; subtitle: string; to: string } | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifLoading, setNotifLoading] = useState(false);
   const [notifError, setNotifError] = useState(false);
@@ -194,7 +201,7 @@ export function AppShell({
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        setMobileOpen(false);
+        setMobileOpen(false); setMoreMenuOpen(false);
       }
     }
 
@@ -258,9 +265,32 @@ export function AppShell({
           apiRequest<{ data: WorkScheduleItem[] }>("/api/schedules"),
           apiRequest<{ data: ExpenseClaimItem[] }>("/api/claims"),
         ]);
-        setNotifSummary(
-          buildKaryawanNotifications(schRes.data || [], clmRes.data || [])
+        const summary = buildKaryawanNotifications(
+          schRes.data || [],
+          clmRes.data || [],
+          user.id
         );
+        setNotifSummary(summary);
+
+        const inviteItem = summary.items.find((it) => it.id.startsWith("sch-inv-"));
+        if (inviteItem) {
+          const seenKey = `pas_seen_invites_${user.id}`;
+          let seenIds: string[] = [];
+          try {
+            const raw = localStorage.getItem(seenKey);
+            if (raw) seenIds = JSON.parse(raw) as string[];
+          } catch {
+            seenIds = [];
+          }
+          if (!seenIds.includes(inviteItem.id)) {
+            setInvitePopup({
+              id: inviteItem.id,
+              title: inviteItem.title,
+              subtitle: inviteItem.subtitle,
+              to: inviteItem.to,
+            });
+          }
+        }
       } else {
         const [schRes, clmRes, repRes] = await Promise.all([
           apiRequest<{ data: WorkScheduleItem[] }>("/api/schedules"),
@@ -316,26 +346,35 @@ export function AppShell({
     setReadNotifIds(new Set(notifSummary.items.map((item) => item.id)));
   }, [notifSummary.items]);
 
+  function dismissInvitePopup(markSeen = true) {
+    if (markSeen && invitePopup) {
+      const seenKey = `pas_seen_invites_${user.id}`;
+      try {
+        const raw = localStorage.getItem(seenKey);
+        const list: string[] = raw ? (JSON.parse(raw) as string[]) : [];
+        if (!list.includes(invitePopup.id)) {
+          list.push(invitePopup.id);
+          localStorage.setItem(seenKey, JSON.stringify(list.slice(-50)));
+        }
+      } catch {
+        // Abaikan error storage pada mode privat
+      }
+    }
+    setInvitePopup(null);
+  }
   const showLabels = mobileOpen || !collapsed;
-  const isProfileActive = location.pathname === "/karyawan/profil";
+  const profilePath = user.role === "direktur" ? "/direktur/profil" : "/karyawan/profil";
+  const isProfileActive = location.pathname === profilePath;
 
   return (
     <UserContext.Provider value={user}>
       <div className="relative flex min-h-screen w-full bg-bg text-ink">
-        {mobileOpen && (
-          <div
-            aria-hidden="true"
-            onClick={() => setMobileOpen(false)}
-            className="fixed inset-0 z-40 bg-[rgba(10,5,0,0.55)] lg:hidden"
-          />
-        )}
-
         <aside
           id="app-sidebar"
           aria-label="Navigasi samping"
-          className={`fixed inset-y-0 left-0 z-50 flex w-[240px] shrink-0 flex-col border-r border-line transition-[transform,width] duration-[250ms] lg:sticky lg:top-0 lg:z-20 lg:h-screen ${
-            mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
-          } ${collapsed ? "lg:w-[84px]" : "lg:w-[240px]"}`}
+          className={`hidden shrink-0 flex-col border-r border-line transition-[width] duration-[250ms] lg:sticky lg:top-0 lg:z-40 lg:flex lg:h-screen ${
+            collapsed ? "lg:w-[84px]" : "lg:w-[240px]"
+          }`}
           style={{
             background: "linear-gradient(170deg, var(--sb1), var(--sb2))",
           }}
@@ -408,7 +447,7 @@ export function AppShell({
                 className="flex flex-col gap-1.5"
               >
                 {menus.map((item) => {
-                  const Icon = item.icon;
+                  const Icon = item.label === "Dashboard" ? Home : item.icon;
                   const active = item.matchPaths
                     ? item.matchPaths.includes(location.pathname)
                     : location.pathname === item.path;
@@ -445,69 +484,39 @@ export function AppShell({
               </nav>
 
               <div className="mt-auto pt-5">
-                {user.role === "karyawan" ? (
-                  <Link
-                    to="/karyawan/profil"
-                    aria-label={`Profil ${user.full_name}`}
-                    aria-current={isProfileActive ? "page" : undefined}
-                    title={showLabels ? "Profil & Rekening" : user.full_name}
-                    onClick={() => setMobileOpen(false)}
-                    className={`flex items-center rounded-[16px] border transition-colors ${
-                      showLabels ? "gap-2.5 p-[12px]" : "justify-center p-1.5"
-                    } ${
-                      isProfileActive
-                        ? "border-pr bg-card"
-                        : "border-line bg-white/60 hover:bg-card"
-                    }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="h-[54px] w-[54px] shrink-0 rounded-full border-2 border-pr bg-card bg-no-repeat"
-                      style={{
-                        backgroundImage: "url('/brand/avatar-sprite.png')",
-                        backgroundSize: "200% 100%",
-                        backgroundPosition: "0% 0",
-                      }}
-                    />
-                    {showLabels && (
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[15px] font-bold text-ink">
-                          {user.full_name}
-                        </p>
-                        <p className="truncate text-[13px] text-muted">
-                          {user.jabatan || "Karyawan"}
-                        </p>
-                      </div>
-                    )}
-                  </Link>
-                ) : (
-                  <div
-                    title={user.full_name}
-                    className={`flex items-center rounded-[16px] border border-line bg-white/60 ${
-                      showLabels ? "gap-2.5 p-[12px]" : "justify-center p-1.5"
-                    }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="h-[54px] w-[54px] shrink-0 rounded-full border-2 border-pr bg-card bg-no-repeat"
-                      style={{
-                        backgroundImage: "url('/brand/avatar-sprite.png')",
-                        backgroundSize: "200% 100%",
-                        backgroundPosition: "100% 0",
-                      }}
-                    />
-                    {showLabels && (
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[15px] font-bold text-ink">
-                          {user.full_name}
-                        </p>
-                        <p className="truncate text-[13px] text-muted">
-                          Direktur
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                )}
+                <Link
+                  to={profilePath}
+                  aria-label={`Profil ${user.full_name}`}
+                  aria-current={isProfileActive ? "page" : undefined}
+                  title={showLabels ? "Profil & Rekening" : user.full_name}
+                  onClick={() => setMobileOpen(false)}
+                  className={`flex items-center rounded-[16px] border transition-colors ${
+                    showLabels ? "gap-2.5 p-[12px]" : "justify-center p-1.5"
+                  } ${
+                    isProfileActive
+                      ? "border-pr bg-card"
+                      : "border-line bg-white/60 hover:bg-card"
+                  }`}
+                >
+                  <UserAvatar
+                    name={user.full_name}
+                    role={user.role}
+                    userId={user.id}
+                    size="lg"
+                  />
+                  {showLabels && (
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[15px] font-extrabold text-ink">
+                        {user.full_name}
+                      </p>
+                      <p className="truncate text-[13px] text-muted">
+                        {user.role === "direktur"
+                          ? "Direktur"
+                          : user.jabatan || "Karyawan"}
+                      </p>
+                    </div>
+                  )}
+                </Link>
 
                 <button
                   type="button"
@@ -549,22 +558,27 @@ export function AppShell({
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-line bg-card px-4 py-3 lg:px-[28px] lg:py-[12px]">
+          <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-card px-4 py-3 lg:px-[28px] lg:py-[12px]">
             <div className="flex min-w-0 items-center gap-2.5">
-              <button
-                ref={hamburgerRef}
-                type="button"
-                aria-expanded={mobileOpen}
-                aria-controls="app-sidebar"
-                aria-label="Buka menu navigasi"
-                onClick={() => setMobileOpen(true)}
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] border border-ctrl-border bg-card text-ink hover:bg-soft lg:hidden"
+              <Link
+                to={user.role === "karyawan" ? "/karyawan/dashboard" : "/direktur/dashboard"}
+                aria-label="Beranda PT Putra Artha Solusindo"
+                className="inline-flex shrink-0 items-center gap-2 lg:hidden"
               >
-                <Menu className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
-              </button>
+                <img
+                  src="/brand/fox-logo-112.png"
+                  alt=""
+                  width={36}
+                  height={36}
+                  className="h-9 w-9 object-contain"
+                />
+              </Link>
 
-              <p className="truncate text-[15px] text-muted">
-                <span className="hidden sm:inline">
+              <p className="truncate text-[13px] font-extrabold uppercase tracking-[0.04em] text-ink lg:hidden">
+                PT PUTRA ARTHA SOLUSINDO
+              </p>
+              <p className="hidden truncate text-[15px] text-muted lg:block">
+                <span>
                   {user.full_name} {"\u203A"}{" "}
                 </span>
                 <strong className="font-bold text-ink">{activePageLabel}</strong>
@@ -609,7 +623,7 @@ export function AppShell({
                       ? `Notifikasi (${unreadCount} belum dibaca)`
                       : "Notifikasi"
                   }
-                  onClick={() => setNotifOpen((prev) => !prev)}
+                  onClick={() => { setMobileOpen(false); setMoreMenuOpen(false); setNotifOpen((prev) => !prev); }}
                   className="relative inline-flex h-11 w-11 items-center justify-center rounded-[12px] border border-ctrl-border bg-card text-ink transition-all duration-150 hover:-translate-y-[1px] hover:bg-soft"
                 >
                   <Bell className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
@@ -625,7 +639,7 @@ export function AppShell({
                     id="notif-popover"
                     role="region"
                     aria-label="Daftar notifikasi"
-                    className="pas-pop absolute right-0 top-[54px] z-30 w-[min(390px,calc(100vw-24px))] rounded-[18px] border border-line bg-card p-[18px] shadow-popover"
+                    className="pas-pop fixed inset-x-3 top-[68px] z-50 rounded-[18px] border border-line bg-card p-[18px] shadow-popover sm:absolute sm:inset-x-auto sm:right-0 sm:top-[54px] sm:w-[390px]"
                   >
                     <div className="mb-2.5 flex items-center justify-between gap-2">
                       <h2 className="text-[16px] font-extrabold text-ink">
@@ -697,17 +711,283 @@ export function AppShell({
                   </div>
                 )}
               </div>
+
+              <div className="relative lg:hidden">
+                <button
+                  ref={hamburgerRef}
+                  type="button"
+                  aria-expanded={mobileOpen}
+                  aria-controls="account-popover"
+                  aria-label={`Menu akun ${user.full_name}`}
+                  onClick={() => {
+                    setNotifOpen(false);
+                    setMoreMenuOpen(false);
+                    setMobileOpen((prev) => !prev);
+                  }}
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full p-0.5 transition-transform hover:scale-105"
+                >
+                  <UserAvatar
+                    name={user.full_name}
+                    role={user.role}
+                    userId={user.id}
+                    size="sm"
+                    className="h-10 w-10"
+                  />
+                </button>
+
+                {mobileOpen && (
+                  <>
+                    <div
+                      aria-hidden="true"
+                      onClick={() => setMobileOpen(false)}
+                      className="fixed inset-0 z-40 bg-transparent"
+                    />
+                    <div
+                      id="account-popover"
+                    role="menu"
+                    aria-label="Menu akun"
+                    className="pas-pop fixed right-3 top-[68px] z-50 w-[min(296px,calc(100vw-24px))] overflow-hidden rounded-[18px] border border-line bg-white shadow-[0_18px_40px_rgba(60,25,0,0.22)] sm:absolute sm:right-0 sm:top-[54px] sm:w-[290px]"
+                  >
+                    <div className="flex items-center gap-3 bg-field px-4 py-3.5">
+                      <UserAvatar
+                        name={user.full_name}
+                        role={user.role}
+                        userId={user.id}
+                        size="md"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[15px] font-extrabold text-ink">
+                          {user.full_name}
+                        </p>
+                        <p className="truncate text-[12px] text-muted">
+                          {user.email}
+                        </p>
+                        <Link
+                          to={profilePath}
+                          onClick={() => setMobileOpen(false)}
+                          className="mt-1 inline-block text-[12px] font-bold text-pr-text hover:underline"
+                        >
+                          Kelola profil & foto
+                        </Link>
+                      </div>
+                    </div>
+
+                    <div className="border-t border-line p-2">
+                      <Link
+                        to={profilePath}
+                        role="menuitem"
+                        onClick={() => setMobileOpen(false)}
+                        className="flex min-h-[44px] items-center gap-3 rounded-[12px] px-3 text-[14px] font-bold text-ink transition-colors hover:bg-field"
+                      >
+                        <UserCircle2 className="h-[18px] w-[18px] text-muted" aria-hidden="true" />
+                        <span>Profil & Rekening</span>
+                        <ChevronRight className="ml-auto h-4 w-4 text-muted" aria-hidden="true" />
+                      </Link>
+
+                      <div className="mt-1 border-t border-line pt-1">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMobileOpen(false); setMoreMenuOpen(false);
+                            onLogout();
+                          }}
+                          className="flex min-h-[44px] w-full items-center gap-3 rounded-[12px] px-3 text-[14px] font-bold text-nt transition-colors hover:bg-err/70"
+                        >
+                          <LogOut className="h-[18px] w-[18px]" aria-hidden="true" />
+                          <span>Keluar</span>
+                        </button>
+                      </div>
+                    </div>
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
           </header>
 
           <main
             ref={mainRef}
             tabIndex={-1}
-            className="min-w-0 flex-1 px-4 py-4 focus:outline-none min-[700px]:px-[28px] min-[700px]:py-[24px]"
+            className="min-w-0 flex-1 px-4 pb-[104px] pt-4 focus:outline-none min-[700px]:px-[28px] min-[700px]:pt-[24px] lg:pb-[28px]"
           >
             <div key={location.pathname}>{children}</div>
           </main>
         </div>
+
+                {user.role === "direktur" && moreMenuOpen && (
+          <>
+            <div
+              aria-hidden="true"
+              onClick={() => setMoreMenuOpen(false)}
+              className="fixed inset-0 z-40 bg-transparent lg:hidden"
+            />
+            <div
+              id="mobile-more-popover"
+              role="menu"
+              aria-label="Menu lainnya direktur"
+              className="pas-pop fixed bottom-[88px] right-3 z-50 w-[236px] overflow-hidden rounded-[18px] border border-line bg-white p-2 shadow-[0_14px_34px_rgba(60,25,0,0.22)] lg:hidden"
+            >
+              <p className="px-3 pb-1.5 pt-1 text-[11px] font-extrabold uppercase tracking-[0.08em] text-muted">
+                Menu lainnya
+              </p>
+              <Link
+                to="/direktur/laporan-tim"
+                role="menuitem"
+                onClick={() => setMoreMenuOpen(false)}
+                className={`flex min-h-[44px] items-center gap-3 rounded-[12px] px-3 text-[14px] font-bold transition-colors ${
+                  location.pathname === "/direktur/laporan-tim"
+                    ? "bg-soft text-pr-text"
+                    : "text-ink hover:bg-field"
+                }`}
+              >
+                <FileSpreadsheet className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                <span>Laporan tim</span>
+                <ChevronRight className="ml-auto h-4 w-4 text-muted" aria-hidden="true" />
+              </Link>
+              <Link
+                to="/direktur/ringkasan"
+                role="menuitem"
+                onClick={() => setMoreMenuOpen(false)}
+                className={`mt-0.5 flex min-h-[44px] items-center gap-3 rounded-[12px] px-3 text-[14px] font-bold transition-colors ${
+                  location.pathname === "/direktur/ringkasan"
+                    ? "bg-soft text-pr-text"
+                    : "text-ink hover:bg-field"
+                }`}
+              >
+                <FileBarChart2 className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                <span>Rekap & Ringkasan</span>
+                <ChevronRight className="ml-auto h-4 w-4 text-muted" aria-hidden="true" />
+              </Link>
+            </div>
+          </>
+        )}
+                {user.role === "karyawan" && invitePopup && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="pas-pop fixed bottom-[92px] left-3 right-3 z-50 rounded-[18px] border border-pr/45 bg-white p-4 shadow-[0_18px_40px_rgba(60,25,0,0.22)] sm:left-auto sm:right-6 sm:w-[360px] lg:bottom-6"
+          >
+            <div className="flex items-start gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-soft text-pr-text">
+                <Users className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-extrabold uppercase tracking-[0.06em] text-pr-text">
+                  Ajakan jadwal kerja
+                </p>
+                <p className="mt-0.5 text-[14px] font-extrabold leading-snug text-ink">
+                  {invitePopup.title}
+                </p>
+                <p className="mt-1 text-[12px] leading-relaxed text-muted">
+                  {invitePopup.subtitle}
+                </p>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <Link
+                    to={invitePopup.to}
+                    onClick={() => dismissInvitePopup(true)}
+                    className="inline-flex min-h-[38px] items-center rounded-[10px] bg-pr px-3 py-1.5 text-[12px] font-bold text-ink hover:bg-pr-hover"
+                  >
+                    Lihat jadwal
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => dismissInvitePopup(true)}
+                    className="inline-flex min-h-[38px] items-center rounded-[10px] border border-ctrl-border bg-field px-3 py-1.5 text-[12px] font-bold text-ink hover:bg-soft"
+                  >
+                    Tutup
+                  </button>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Tutup notifikasi ajakan"
+                onClick={() => dismissInvitePopup(true)}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] text-muted hover:bg-soft hover:text-ink"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
+        {/* Mobile Bottom Navigation: Minimal Clean */}
+        <nav
+          aria-label="Navigasi bawah mobile"
+          className="fixed inset-x-3 bottom-3 z-40 flex items-stretch rounded-[22px] border border-line bg-white px-1.5 py-1.5 shadow-[0_10px_30px_rgba(60,25,0,0.16)] lg:hidden"
+        >
+          {(user.role === "karyawan" ? menus : menus.slice(0, 4)).map((item) => {
+            const Icon = item.label === "Dashboard" ? Home : item.icon;
+            const active =
+              location.pathname === item.path ||
+              Boolean(item.matchPaths?.includes(location.pathname));
+            const shortLabel =
+              item.label === "Dashboard"
+                ? "Beranda"
+                : item.label === "Kalender kerja"
+                  ? "Kalender"
+                  : item.label === "Laporan kerja"
+                    ? "Laporan"
+                    : item.label === "Kalender tim"
+                      ? "Tim"
+                      : item.label === "Klaim & transfer"
+                        ? "Klaim"
+                        : item.label;
+
+            return (
+              <Link
+                key={item.path}
+                to={item.path}
+                aria-current={active ? "page" : undefined}
+                onClick={() => setMobileOpen(false)}
+                className={`relative flex min-h-[58px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[14px] px-1 pb-2.5 pt-1.5 text-[11px] leading-none transition-colors ${
+                  active
+                    ? "font-extrabold text-pr-text"
+                    : "font-semibold text-muted hover:bg-field hover:text-ink"
+                }`}
+              >
+                <Icon className="h-[22px] w-[22px]" strokeWidth={active ? 2.2 : 1.8} aria-hidden="true" />
+                <span className="truncate">{shortLabel}</span>
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute bottom-1 left-1/2 h-[3.5px] w-7 -translate-x-1/2 rounded-full bg-pr-hover"
+                  />
+                )}
+              </Link>
+            );
+          })}
+
+          {user.role === "direktur" && (
+            <button
+              type="button"
+              onClick={() => {
+                setNotifOpen(false);
+                setMobileOpen(false);
+                setMoreMenuOpen((prev) => !prev);
+              }}
+              aria-expanded={moreMenuOpen}
+              aria-controls="mobile-more-popover"
+              className={`relative flex min-h-[58px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[14px] px-1 pb-2.5 pt-1.5 text-[11px] leading-none transition-colors ${
+                moreMenuOpen ||
+                location.pathname === "/direktur/laporan-tim" ||
+                location.pathname === "/direktur/ringkasan"
+                  ? "font-extrabold text-pr-text"
+                  : "font-semibold text-muted hover:bg-field hover:text-ink"
+              }`}
+            >
+              <MoreHorizontal className="h-[22px] w-[22px]" strokeWidth={2} aria-hidden="true" />
+              <span className="truncate">Lainnya</span>
+              {(moreMenuOpen ||
+                location.pathname === "/direktur/laporan-tim" ||
+                location.pathname === "/direktur/ringkasan") && (
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-1 left-1/2 h-[3.5px] w-7 -translate-x-1/2 rounded-full bg-pr-hover"
+                />
+              )}
+            </button>
+          )}
+        </nav>
       </div>
     </UserContext.Provider>
   );

@@ -2,7 +2,9 @@ import { useState, type FormEvent } from "react";
 import { AlertCircle, CheckCircle2, Eye, EyeOff } from "lucide-react";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { StatusPill } from "../../components/ui/StatusPill";
+import { Camera, RotateCcw } from "lucide-react";
 import { UserAvatar } from "../../components/ui/UserAvatar";
+import { getCustomAvatar, resizeAvatarFile, setCustomAvatar } from "../../lib/avatar";
 import { apiRequest } from "../../lib/api";
 import type { UserProfile } from "../../types/api";
 
@@ -15,6 +17,8 @@ export function ProfilKaryawanPage({
   user: UserProfile;
   onProfileUpdated: (updated: UserProfile) => void;
 }) {
+  const [hasCustomAvatar, setHasCustomAvatar] = useState(() => Boolean(getCustomAvatar(user.id)));
+  const [avatarMsg, setAvatarMsg] = useState<string | null>(null);
   const [bankNameDraft, setBankNameDraft] = useState<string | null>(null);
   const [bankAccountNumberDraft, setBankAccountNumberDraft] = useState<
     string | null
@@ -39,6 +43,27 @@ export function ProfilKaryawanPage({
   const bankAccountHolder =
     bankAccountHolderDraft ?? (user.bank_account_holder || user.full_name);
 
+  async function handleAvatarUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setAvatarMsg(null);
+    setErrorMessage(null);
+    try {
+      const dataUrl = await resizeAvatarFile(file, 256);
+      setCustomAvatar(user.id, dataUrl);
+      setHasCustomAvatar(true);
+      setAvatarMsg("Foto profil berhasil diperbarui.");
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Gagal memperbarui foto profil.");
+    }
+  }
+
+  function handleResetAvatar() {
+    setCustomAvatar(user.id, null);
+    setHasCustomAvatar(false);
+    setAvatarMsg("Foto profil dikembalikan ke avatar maskot.");
+  }
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setErrorMessage(null);
@@ -138,7 +163,23 @@ export function ProfilKaryawanPage({
       <section className="pas-stagger-in rounded-[18px] border border-line bg-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
           <div className="flex min-w-0 items-center gap-3.5">
-            <UserAvatar name={user.full_name} size="lg" />
+            <div className="flex flex-col items-center gap-2">
+              <UserAvatar name={user.full_name} role={user.role} userId={user.id} size="xl" />
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                <label className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-[10px] border border-ctrl-border bg-card px-2.5 py-1 text-[12px] font-bold text-ink transition-colors hover:bg-soft">
+                  <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Ganti foto</span>
+                  <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleAvatarUpload} className="sr-only" />
+                </label>
+                {hasCustomAvatar && (
+                  <button type="button" onClick={handleResetAvatar} className="inline-flex min-h-[34px] items-center gap-1 rounded-[10px] border border-line bg-field px-2 py-1 text-[12px] font-bold text-muted hover:bg-soft hover:text-ink">
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Maskot</span>
+                  </button>
+                )}
+              </div>
+              {avatarMsg && <p className="text-[11px] font-semibold text-okt">{avatarMsg}</p>}
+            </div>
             <div className="min-w-0">
               <h2 className="truncate text-base font-extrabold text-ink">
                 {user.full_name}

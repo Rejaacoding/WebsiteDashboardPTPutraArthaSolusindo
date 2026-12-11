@@ -1,3 +1,4 @@
+import { useWibClock } from "../../lib/useWibClock";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -190,6 +191,7 @@ function getWibGreeting(): string {
   return "Selamat malam";
 }
 export function DashboardDirekturPage() {
+  const wibClockLabel = useWibClock();
   const user = useCurrentUser();
   const todayKey = useMemo(() => getTodayWibKey(), []);
 
@@ -600,7 +602,7 @@ export function DashboardDirekturPage() {
                     Kalender tim
                   </h2>
                   <p className="text-xs text-muted">
-                    {MONTH_NAMES[miniMonth.month]} {miniMonth.year} · GMT +7
+                    {MONTH_NAMES[miniMonth.month]} {wibClockLabel}
                   </p>
                 </div>
 

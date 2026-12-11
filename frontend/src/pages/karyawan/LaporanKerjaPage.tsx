@@ -893,8 +893,8 @@ export function LaporanKerjaPage() {
               </div>
 
               {/* Right Column: Foto Dokumentasi + Berita Acara */}
-              <div className="space-y-4">
-                <div className="rounded-[16px] border border-line bg-field p-4">
+              <div className="flex h-full flex-col gap-4">
+                <div className="flex flex-1 flex-col rounded-[16px] border border-line bg-field p-4">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Camera
@@ -926,11 +926,7 @@ export function LaporanKerjaPage() {
                       uploadSlot={
                         <label
                           htmlFor="w5-photo"
-                          className={`flex aspect-square flex-col items-center justify-center gap-1.5 rounded-[16px] border-2 border-dashed border-pr bg-card p-3 text-center text-xs font-bold text-ink transition-colors hover:bg-soft ${
-                            uploadingPhoto
-                              ? "pointer-events-none opacity-60"
-                              : ""
-                          }`}
+                          className={photoPaths.length === 0 ? "flex min-h-[260px] w-full flex-1 cursor-pointer flex-col items-center justify-center gap-2 rounded-[14px] border-2 border-dashed border-pr/65 bg-card px-4 py-8 text-center transition-colors hover:border-pr hover:bg-soft/45" : "flex aspect-square min-h-[104px] w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[14px] border-2 border-dashed border-pr/65 bg-card p-3 text-center transition-colors hover:border-pr hover:bg-soft/45"}
                         >
                           <Upload className="h-5 w-5" aria-hidden="true" />
                           <span>
@@ -960,7 +956,7 @@ export function LaporanKerjaPage() {
                 </div>
 
                 {/* Berita Acara */}
-                <div className="rounded-[16px] border border-line bg-field p-4">
+                <div className="mt-auto rounded-[16px] border border-line bg-field p-4">
                   <div className="flex items-center gap-2">
                     <FileText
                       className="h-4 w-4 text-pr-text"

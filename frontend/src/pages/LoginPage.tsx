@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { AlertCircle, ChevronDown, Eye, EyeOff, Lock, Mail } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { Link } from "react-router-dom";
-import { AuthHeroPanel } from "../components/auth/AuthHeroPanel";
+import { AuthCreativeStage } from "../components/auth/AuthCreativeStage";
 import { apiRequest, saveSession } from "../lib/api";
 import type { UserProfile } from "../types/api";
 
@@ -10,6 +10,22 @@ interface LoginPageProps {
 }
 
 const REMEMBERED_EMAIL_KEY = "pas_remembered_email";
+
+const FLOATING_LOGOS: ReadonlyArray<{
+  left: string;
+  top: string;
+  size: number;
+  delay: string;
+}> = [
+  { left: "7%", top: "9%", size: 60, delay: "0s" },
+  { left: "72%", top: "7%", size: 48, delay: "-3s" },
+  { left: "86%", top: "28%", size: 66, delay: "-2s" },
+  { left: "16%", top: "38%", size: 44, delay: "-5s" },
+  { left: "8%", top: "68%", size: 54, delay: "-4s" },
+  { left: "82%", top: "74%", size: 62, delay: "-1s" },
+  { left: "28%", top: "86%", size: 52, delay: "-8s" },
+  { left: "66%", top: "88%", size: 44, delay: "-6s" },
+];
 
 function readRememberedEmail(): string | null {
   try {
@@ -20,9 +36,13 @@ function readRememberedEmail(): string | null {
 }
 
 export function LoginPage({ onLoginSuccess }: LoginPageProps) {
-  const [email, setEmail] = useState(() => readRememberedEmail() || "adit@pas.local");
-  const [password, setPassword] = useState("demo123");
-  const [rememberMe, setRememberMe] = useState(() => Boolean(readRememberedEmail()));
+  const [email, setEmail] = useState(
+    () => readRememberedEmail() || ""
+  );
+  const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(() =>
+    Boolean(readRememberedEmail())
+  );
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -58,7 +78,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           localStorage.removeItem(REMEMBERED_EMAIL_KEY);
         }
       } catch {
-        // Ignore storage quota errors in restricted browser modes.
+        // Abaikan error penyimpanan pada mode privat browser.
       }
 
       saveSession(result.token, result.user);
@@ -72,12 +92,6 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
     }
   }
 
-  function applySimulationAccount(targetEmail: string) {
-    setEmail(targetEmail);
-    setPassword("demo123");
-    setErrorMessage(null);
-  }
-
   function handleRememberChange(checked: boolean) {
     setRememberMe(checked);
     try {
@@ -87,56 +101,68 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
         localStorage.setItem(REMEMBERED_EMAIL_KEY, email.trim());
       }
     } catch {
-      // Ignore storage errors.
+      // Abaikan error penyimpanan.
     }
   }
 
   return (
-    <main className="flex min-h-[560px] w-full flex-col bg-bg text-ink min-[960px]:h-screen min-[960px]:flex-row">
+    <main
+      className="relative flex min-h-screen w-full flex-col overflow-hidden text-ink sm:items-center sm:justify-center sm:px-6 sm:py-6"
+      style={{
+        background: "linear-gradient(170deg, var(--sb1), var(--sb2))",
+      }}
+    >
+      {/* Floating ambient brand logos */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+      >
+        {FLOATING_LOGOS.map((logo, idx) => (
+          <img
+            key={idx}
+            src="/brand/fox-logo-112.png"
+            alt=""
+            width={logo.size}
+            height={logo.size}
+            className="pas-float-logo absolute opacity-[0.16]"
+            style={{
+              left: logo.left,
+              top: logo.top,
+              width: `${logo.size}px`,
+              height: `${logo.size}px`,
+              animationDelay: logo.delay,
+            }}
+          />
+        ))}
+      </div>
+{/* Mobile Top Illustration Stage (visible < 640px) */}
+      <div className="relative z-10 sm:hidden">
+        <AuthCreativeStage compact />
+      </div>
+
+      {/* Card (Desktop: centered rounded card; Mobile: elevated bottom sheet) */}
       <section
         aria-label="Masuk ke Kantor"
-        className="flex min-w-0 flex-1 items-center justify-center overflow-y-auto px-5 py-6 sm:px-8"
+        className="pas-stagger-in relative z-20 flex flex-1 flex-col rounded-t-[28px] bg-white shadow-[0_-10px_30px_rgba(120,50,0,0.12)] sm:w-full sm:max-w-[448px] sm:flex-none sm:overflow-hidden sm:rounded-[28px] sm:shadow-[0_24px_60px_rgba(120,50,0,0.22)]"
       >
-        <div
-          className="flex w-full max-w-[400px] flex-col"
-          style={{ gap: "clamp(10px, 2vh, 18px)" }}
-        >
-          <div className="flex items-center gap-3">
-            <img
-              src="/brand/fox-logo-112.png"
-              alt="PT Putra Artha Solusindo"
-              width={56}
-              height={56}
-              className="shrink-0 object-contain"
-              style={{
-                width: "clamp(44px, 7vh, 56px)",
-                height: "clamp(44px, 7vh, 56px)",
-              }}
-            />
-            <span
-              className="font-extrabold leading-tight tracking-tight text-ink"
-              style={{ fontSize: "clamp(15px, 1.4vw, 18px)" }}
-            >
-              PT Putra Artha Solusindo
-            </span>
-          </div>
+        {/* Desktop Illustration Stage (visible >= 640px) */}
+        <div className="hidden sm:block">
+          <AuthCreativeStage />
+        </div>
 
-          <div>
-            <h1
-              className="font-extrabold leading-[1.12] tracking-[-0.02em] text-ink"
-              style={{ fontSize: "clamp(28px, 4.4vh, 36px)" }}
-            >
+        <div className="flex flex-1 flex-col gap-4 px-6 pb-8 pt-7 sm:px-8 sm:pb-6 sm:pt-1">
+          <div className="text-center">
+            <h1 className="text-[26px] font-extrabold leading-[1.12] tracking-[-0.02em] text-ink sm:text-[30px]">
               Masuk ke Kantor
             </h1>
-            <p className="mt-1.5 text-[16px] text-muted">
+            <p className="mt-1.5 text-[15px] text-muted sm:text-[16px]">
               Satu pintu untuk pantau kerja kamu
             </p>
           </div>
 
           <form
             onSubmit={handleSubmit}
-            className="flex flex-col"
-            style={{ gap: "clamp(10px, 1.8vh, 16px)" }}
+            className="flex flex-col gap-3.5"
             noValidate
           >
             <div>
@@ -146,10 +172,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
               >
                 Email
               </label>
-              <div
-                className="flex items-center gap-3 rounded-[16px] border border-ctrl-border bg-field-login px-[18px] transition-all focus-within:border-pr focus-within:shadow-[0_0_0_3px_rgba(255,100,16,0.18)]"
-                style={{ height: "clamp(48px, 7vh, 56px)" }}
-              >
+              <div className="flex h-[48px] items-center gap-3 rounded-[16px] border border-ctrl-border bg-field-login px-4 transition-all focus-within:border-ink focus-within:shadow-[0_0_0_3px_rgba(255,100,16,0.18)] sm:h-[50px]">
                 <Mail
                   className="h-5 w-5 shrink-0 text-muted"
                   strokeWidth={1.8}
@@ -177,10 +200,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
               >
                 Kata sandi
               </label>
-              <div
-                className="flex items-center gap-2 rounded-[16px] border border-ctrl-border bg-field-login pl-[18px] pr-2 transition-all focus-within:border-pr focus-within:shadow-[0_0_0_3px_rgba(255,100,16,0.18)]"
-                style={{ height: "clamp(48px, 7vh, 56px)" }}
-              >
+              <div className="flex h-[48px] items-center gap-2 rounded-[16px] border border-ctrl-border bg-field-login pl-4 pr-1.5 transition-all focus-within:border-ink focus-within:shadow-[0_0_0_3px_rgba(255,100,16,0.18)] sm:h-[50px]">
                 <Lock
                   className="h-5 w-5 shrink-0 text-muted"
                   strokeWidth={1.8}
@@ -229,7 +249,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor="login-remember"
-                className="inline-flex min-h-[44px] items-center gap-2.5 text-[14px] font-semibold text-ink"
+                className="inline-flex min-h-[44px] items-center gap-2.5 text-[15px] font-semibold text-ink"
               >
                 <input
                   id="login-remember"
@@ -243,7 +263,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
 
               <Link
                 to="/atur-ulang-kata-sandi"
-                className="inline-flex min-h-[44px] items-center text-[14px] font-bold text-pr-text underline-offset-4 hover:underline"
+                className="inline-flex min-h-[44px] items-center text-[15px] font-bold text-pr-text underline underline-offset-4 hover:opacity-80"
               >
                 Lupa kata sandi?
               </Link>
@@ -266,57 +286,13 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
             <button
               type="submit"
               disabled={loading}
-              className="w-full rounded-[16px] bg-pr px-5 text-[17px] font-extrabold text-ink shadow-primary-cta transition-all hover:-translate-y-0.5 hover:bg-pr-hover active:translate-y-0 disabled:translate-y-0 disabled:opacity-60"
-              style={{ height: "clamp(48px, 7vh, 56px)" }}
+              className="min-h-[50px] w-full rounded-[16px] bg-pr px-5 text-[17px] font-extrabold text-ink shadow-[0_10px_24px_rgba(255,100,16,0.35)] transition-all hover:-translate-y-0.5 hover:bg-pr-hover hover:shadow-[0_14px_28px_rgba(255,100,16,0.42)] active:translate-y-0 disabled:translate-y-0 disabled:opacity-60"
             >
               {loading ? "Memproses..." : "Masuk"}
             </button>
           </form>
-
-          <details className="group rounded-[16px] border border-ctrl-border bg-field-login px-4 py-1 text-[14px] text-muted">
-            <summary className="flex min-h-[44px] list-none items-center justify-between gap-2 font-bold text-ink [&::-webkit-details-marker]:hidden">
-              <span>Akun Simulasi Pengembangan</span>
-              <ChevronDown
-                className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-180"
-                aria-hidden="true"
-              />
-            </summary>
-            <div className="space-y-2.5 border-t border-line pb-3 pt-2.5">
-              <p className="text-[13px] leading-relaxed text-muted">
-                Pilih salah satu akun uji untuk mengisi email dan kata sandi (
-                <span className="font-semibold text-ink">demo123</span>) secara
-                otomatis.
-              </p>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => applySimulationAccount("adit@pas.local")}
-                  className="flex min-h-[44px] flex-col items-start justify-center rounded-[12px] border border-ctrl-border bg-card px-3 py-2 text-left transition-colors hover:border-pr hover:bg-soft/70"
-                >
-                  <span className="text-[13px] font-bold text-ink">
-                    Isi Karyawan
-                  </span>
-                  <span className="text-[12px] text-muted">adit@pas.local</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applySimulationAccount("hanif@pas.local")}
-                  className="flex min-h-[44px] flex-col items-start justify-center rounded-[12px] border border-ctrl-border bg-card px-3 py-2 text-left transition-colors hover:border-pr hover:bg-soft/70"
-                >
-                  <span className="text-[13px] font-bold text-ink">
-                    Isi Direktur
-                  </span>
-                  <span className="text-[12px] text-muted">
-                    hanif@pas.local
-                  </span>
-                </button>
-              </div>
-            </div>
-          </details>
-        </div>
+</div>
       </section>
-
-      <AuthHeroPanel variant="login" />
     </main>
   );
 }

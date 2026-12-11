@@ -35,8 +35,17 @@ function formatScheduleRangeWIB(startIso: string, endIso: string): string {
 
 export function buildKaryawanNotifications(
   schedules: WorkScheduleItem[],
-  claims: ExpenseClaimItem[]
+  claims: ExpenseClaimItem[],
+  currentUserId?: string
 ): NotificationSummary {
+  const invitedSchedules = currentUserId
+    ? schedules.filter(
+        (s) =>
+          s.created_by !== currentUserId &&
+          s.status !== "draft" &&
+          s.status !== "rejected"
+      )
+    : [];
   const rejectedSchedules = schedules.filter((s) => s.status === "rejected");
   const approvedSchedules = schedules.filter((s) => s.status === "approved");
   const pendingSchedules = schedules.filter((s) => s.status === "pending");
@@ -44,9 +53,24 @@ export function buildKaryawanNotifications(
   const claimedClaims = claims.filter((c) => c.status === "claimed");
 
   const badgeCount =
-    rejectedSchedules.length + approvedSchedules.length + rejectedClaims.length;
+    invitedSchedules.length +
+    rejectedSchedules.length +
+    approvedSchedules.length +
+    rejectedClaims.length;
 
   const items: DerivedNotification[] = [
+    ...invitedSchedules.map((s) => {
+      const inviterName = s.creator?.full_name || "Rekan kerja";
+      return {
+        id: `sch-inv-${s.id}`,
+        kind: "schedule" as const,
+        title: `${inviterName} mengajak kamu untuk bekerja`,
+        subtitle: `${s.title} · ${formatScheduleRangeWIB(s.planned_start, s.planned_end)}`,
+        to: "/karyawan/kalender?view=agenda",
+        actionable: true,
+        sortTime: toTimestamp(s.planned_start),
+      };
+    }),
     ...rejectedSchedules.map((s) => ({
       id: `sch-rej-${s.id}`,
       kind: "schedule" as const,

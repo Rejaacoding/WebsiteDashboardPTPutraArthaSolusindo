@@ -916,33 +916,53 @@ export function LaporanKerjaPage() {
                     maks 3 MB per file.
                   </p>
 
-                  <div className="mt-3">
-                    <PrivateThumbnailGrid
-                      paths={photoPaths}
-                      bucket="receipts-and-reports"
-                      onRemove={(path) =>
-                        setPhotoPaths((prev) => prev.filter((p) => p !== path))
-                      }
-                      uploadSlot={
-                        <label
-                          htmlFor="w5-photo"
-                          className={photoPaths.length === 0 ? "flex min-h-[260px] w-full flex-1 cursor-pointer flex-col items-center justify-center gap-2 rounded-[14px] border-2 border-dashed border-pr/65 bg-card px-4 py-8 text-center transition-colors hover:border-pr hover:bg-soft/45" : "flex aspect-square min-h-[104px] w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[14px] border-2 border-dashed border-pr/65 bg-card p-3 text-center transition-colors hover:border-pr hover:bg-soft/45"}
-                        >
-                          <Upload className="h-5 w-5" aria-hidden="true" />
-                          <span>
-                            {uploadingPhoto ? "Mengunggah..." : "Unggah"}
-                          </span>
-                          <input
-                            id="w5-photo"
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp,application/pdf"
-                            disabled={uploadingPhoto}
-                            onChange={(e) => void handlePhotoUpload(e)}
-                            className="sr-only"
-                          />
-                        </label>
-                      }
-                    />
+                  <div className="mt-3 flex flex-1 flex-col">
+                    {photoPaths.length === 0 ? (
+                      <label
+                        htmlFor="w5-photo"
+                        className="flex min-h-[260px] w-full flex-1 cursor-pointer flex-col items-center justify-center gap-2 rounded-[20px] border-2 border-dashed border-pr/65 bg-card px-6 py-8 text-center transition-colors hover:border-pr hover:bg-soft/45"
+                      >
+                        <Upload className="h-6 w-6 text-ink" aria-hidden="true" />
+                        <span className="text-sm font-bold text-ink">
+                          {uploadingPhoto ? "Mengunggah..." : "Unggah"}
+                        </span>
+                        <input
+                          id="w5-photo"
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,application/pdf"
+                          disabled={uploadingPhoto}
+                          onChange={(e) => void handlePhotoUpload(e)}
+                          className="sr-only"
+                        />
+                      </label>
+                    ) : (
+                      <PrivateThumbnailGrid
+                        paths={photoPaths}
+                        bucket="receipts-and-reports"
+                        onRemove={(path) =>
+                          setPhotoPaths((prev) => prev.filter((p) => p !== path))
+                        }
+                        uploadSlot={
+                          <label
+                            htmlFor="w5-photo"
+                            className="flex aspect-square min-h-[104px] w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[16px] border-2 border-dashed border-pr/65 bg-card p-3 text-center text-xs font-bold text-ink transition-colors hover:border-pr hover:bg-soft/45"
+                          >
+                            <Upload className="h-5 w-5" aria-hidden="true" />
+                            <span>
+                              {uploadingPhoto ? "Mengunggah..." : "Unggah"}
+                            </span>
+                            <input
+                              id="w5-photo"
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp,application/pdf"
+                              disabled={uploadingPhoto}
+                              onChange={(e) => void handlePhotoUpload(e)}
+                              className="sr-only"
+                            />
+                          </label>
+                        }
+                      />
+                    )}
                   </div>
 
                   {photoError && (

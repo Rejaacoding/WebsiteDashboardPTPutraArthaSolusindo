@@ -2,11 +2,43 @@ import { Router, type Request, type Response } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { supabase } from "../config/supabase";
+import { detectFileSignature } from "../services/storage.service";
 import { authenticateToken, type AuthRequest } from "../middlewares/auth.middleware";
 import { loginRateLimiter } from "../middlewares/rateLimit.middleware";
 
 const router = Router();
 
+const AVATAR_BUCKET = "receipts-and-reports";
+const MAX_AVATAR_BYTES = 1024 * 1024;
+const ALLOWED_AVATAR_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+function avatarObjectPath(userId: string): string {
+  return `avatars/${userId}.jpg`;
+}
+
+async function getAvatarSignedUrl(userId: string): Promise<string | null> {
+  try {
+    const storageApi = (supabase as unknown as {
+      storage?: {
+        from: (bucket: string) => {
+          createSignedUrl: (
+            path: string,
+            expiresIn: number
+          ) => Promise<{ data: { signedUrl?: string } | null; error: unknown }>;
+        };
+      };
+    }).storage;
+
+    if (!storageApi) return null;
+    const { data, error } = await storageApi
+      .from(AVATAR_BUCKET)
+      .createSignedUrl(avatarObjectPath(userId), 60 * 60 * 24);
+    if (error || !data?.signedUrl) return null;
+    return data.signedUrl;
+  } catch {
+    return null;
+  }
+}
 interface ProfileRow {
   id: string;
   full_name?: string;
@@ -131,6 +163,8 @@ router.post("/login", loginRateLimiter, async (req: Request, res: Response) => {
     { expiresIn: "7d" }
   );
 
+  const avatarUrl = await getAvatarSignedUrl(profile.id);
+
   res.json({
     token,
     user: {
@@ -139,6 +173,7 @@ router.post("/login", loginRateLimiter, async (req: Request, res: Response) => {
       email: profile.email,
       role: profile.role,
       jabatan: profile.jabatan ?? profile.department ?? null,
+      avatar_url: avatarUrl,
     },
   });
 });
@@ -179,7 +214,8 @@ router.get("/me", authenticateToken, async (req: AuthRequest, res: Response) => 
     return;
   }
 
-  res.json({ user: profile });
+  const avatarUrl = await getAvatarSignedUrl(profile.id);
+  res.json({ user: { ...profile, avatar_url: avatarUrl } });
 });
 
 /**
@@ -263,7 +299,64 @@ router.patch("/profile", authenticateToken, async (req: AuthRequest, res: Respon
     message: newPassword
       ? "Profil rekening dan kata sandi berhasil diperbarui."
       : "Data rekening pencairan berhasil disimpan.",
-    user: updated,
+    user: { ...updated, avatar_url: await getAvatarSignedUrl(updated.id) },
+  });
+});
+
+router.post("/avatar", authenticateToken, async (req: AuthRequest, res: Response) => {
+  const rawBase64 = typeof req.body?.base64_data === "string" ? req.body.base64_data.trim() : "";
+  if (!rawBase64) {
+    res.status(400).json({ message: "Data foto profil wajib dikirim." });
+    return;
+  }
+
+  const stripped = rawBase64.replace(/^data:[^;]+;base64,/, "");
+  const buffer = Buffer.from(stripped, "base64");
+  if (buffer.length === 0 || buffer.length > MAX_AVATAR_BYTES) {
+    res.status(400).json({ message: "Ukuran foto profil setelah crop maksimal 1 MB." });
+    return;
+  }
+
+  const detectedMime = detectFileSignature(buffer);
+  if (!detectedMime || !ALLOWED_AVATAR_MIMES.has(detectedMime)) {
+    res.status(400).json({ message: "Format foto profil harus JPG, PNG, atau WEBP yang valid." });
+    return;
+  }
+
+  const objectPath = avatarObjectPath(req.user!.id);
+  const { error: uploadError } = await supabase.storage
+    .from(AVATAR_BUCKET)
+    .upload(objectPath, buffer, {
+      contentType: detectedMime,
+      upsert: true,
+    });
+
+  if (uploadError) {
+    res.status(500).json({ message: uploadError.message || "Gagal mengunggah foto profil." });
+    return;
+  }
+
+  const avatarUrl = await getAvatarSignedUrl(req.user!.id);
+  res.json({
+    message: "Foto profil berhasil diperbarui dan disinkronkan ke akun Anda.",
+    avatar_url: avatarUrl,
+  });
+});
+
+router.delete("/avatar", authenticateToken, async (req: AuthRequest, res: Response) => {
+  const objectPath = avatarObjectPath(req.user!.id);
+  const { error: removeError } = await supabase.storage
+    .from(AVATAR_BUCKET)
+    .remove([objectPath]);
+
+  if (removeError) {
+    res.status(500).json({ message: removeError.message || "Gagal menghapus foto profil." });
+    return;
+  }
+
+  res.json({
+    message: "Foto profil dikembalikan ke avatar maskot.",
+    avatar_url: null,
   });
 });
 

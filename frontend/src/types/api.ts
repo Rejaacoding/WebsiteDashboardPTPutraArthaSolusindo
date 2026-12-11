@@ -20,6 +20,7 @@ export interface UserProfile {
   bank_name?: string | null;
   bank_account_number?: string | null;
   bank_account_holder?: string | null;
+  avatar_url?: string | null;
 }
 
 export interface WorkScheduleItem {

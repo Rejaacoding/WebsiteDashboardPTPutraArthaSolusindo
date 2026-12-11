@@ -4,7 +4,8 @@ import { PageHeader } from "../../components/ui/PageHeader";
 import { StatusPill } from "../../components/ui/StatusPill";
 import { Camera, RotateCcw } from "lucide-react";
 import { UserAvatar } from "../../components/ui/UserAvatar";
-import { getCustomAvatar, resizeAvatarFile, setCustomAvatar } from "../../lib/avatar";
+import { AvatarCropModal } from "../../components/ui/AvatarCropModal";
+import { setSyncedAvatar } from "../../lib/avatar";
 import { apiRequest } from "../../lib/api";
 import type { UserProfile } from "../../types/api";
 
@@ -17,7 +18,9 @@ export function ProfilKaryawanPage({
   user: UserProfile;
   onProfileUpdated: (updated: UserProfile) => void;
 }) {
-  const [hasCustomAvatar, setHasCustomAvatar] = useState(() => Boolean(getCustomAvatar(user.id)));
+  const [cropSource, setCropSource] = useState<string | null>(null);
+  const [savingAvatar, setSavingAvatar] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
   const [avatarMsg, setAvatarMsg] = useState<string | null>(null);
   const [bankNameDraft, setBankNameDraft] = useState<string | null>(null);
   const [bankAccountNumberDraft, setBankAccountNumberDraft] = useState<
@@ -43,26 +46,68 @@ export function ProfilKaryawanPage({
   const bankAccountHolder =
     bankAccountHolderDraft ?? (user.bank_account_holder || user.full_name);
 
-  async function handleAvatarUpload(e: React.ChangeEvent<HTMLInputElement>) {
+  function handleAvatarUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
     setAvatarMsg(null);
-    setErrorMessage(null);
+    setAvatarError(null);
+
+    if (!file.type.startsWith("image/")) {
+      setAvatarError("Pilih berkas gambar (JPG, PNG, atau WEBP).");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setAvatarError("Ukuran berkas maksimal 5 MB.");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onerror = () => setAvatarError("Gagal membaca berkas gambar.");
+    reader.onload = () => setCropSource(String(reader.result || ""));
+    reader.readAsDataURL(file);
+  }
+
+  async function handleConfirmCrop(croppedDataUrl: string) {
+    setSavingAvatar(true);
+    setAvatarError(null);
+    setAvatarMsg(null);
     try {
-      const dataUrl = await resizeAvatarFile(file, 256);
-      setCustomAvatar(user.id, dataUrl);
-      setHasCustomAvatar(true);
-      setAvatarMsg("Foto profil berhasil diperbarui.");
+      const res = await apiRequest<{ message: string; avatar_url: string | null }>(
+        "/api/auth/avatar",
+        {
+          method: "POST",
+          body: JSON.stringify({ base64_data: croppedDataUrl }),
+        }
+      );
+      setSyncedAvatar(user.id, res.avatar_url);
+      onProfileUpdated({ ...user, avatar_url: res.avatar_url });
+      setCropSource(null);
+      setAvatarMsg(res.message);
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "Gagal memperbarui foto profil.");
+      setAvatarError(err instanceof Error ? err.message : "Gagal menyimpan foto profil.");
+    } finally {
+      setSavingAvatar(false);
     }
   }
 
-  function handleResetAvatar() {
-    setCustomAvatar(user.id, null);
-    setHasCustomAvatar(false);
-    setAvatarMsg("Foto profil dikembalikan ke avatar maskot.");
+  async function handleResetAvatar() {
+    setSavingAvatar(true);
+    setAvatarError(null);
+    setAvatarMsg(null);
+    try {
+      const res = await apiRequest<{ message: string; avatar_url: null }>(
+        "/api/auth/avatar",
+        { method: "DELETE" }
+      );
+      setSyncedAvatar(user.id, null);
+      onProfileUpdated({ ...user, avatar_url: null });
+      setAvatarMsg(res.message);
+    } catch (err) {
+      setAvatarError(err instanceof Error ? err.message : "Gagal mengembalikan avatar maskot.");
+    } finally {
+      setSavingAvatar(false);
+    }
   }
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -164,21 +209,22 @@ export function ProfilKaryawanPage({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
           <div className="flex min-w-0 items-center gap-3.5">
             <div className="flex flex-col items-center gap-2">
-              <UserAvatar name={user.full_name} role={user.role} userId={user.id} size="xl" />
+              <UserAvatar name={user.full_name} role={user.role} userId={user.id} avatarUrl={user.avatar_url} size="xl" />
               <div className="flex flex-wrap items-center justify-center gap-1.5">
                 <label className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-[10px] border border-ctrl-border bg-card px-2.5 py-1 text-[12px] font-bold text-ink transition-colors hover:bg-soft">
                   <Camera className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Ganti foto</span>
                   <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleAvatarUpload} className="sr-only" />
                 </label>
-                {hasCustomAvatar && (
-                  <button type="button" onClick={handleResetAvatar} className="inline-flex min-h-[34px] items-center gap-1 rounded-[10px] border border-line bg-field px-2 py-1 text-[12px] font-bold text-muted hover:bg-soft hover:text-ink">
+                {Boolean(user.avatar_url) && (
+                  <button type="button" disabled={savingAvatar} onClick={() => void handleResetAvatar()} className="inline-flex min-h-[34px] items-center gap-1 rounded-[10px] border border-line bg-field px-2 py-1 text-[12px] font-bold text-muted hover:bg-soft hover:text-ink">
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Maskot</span>
                   </button>
                 )}
               </div>
-              {avatarMsg && <p className="text-[11px] font-semibold text-okt">{avatarMsg}</p>}
+              {avatarMsg && <p className="text-center text-[11px] font-semibold text-okt">{avatarMsg}</p>}
+              {avatarError && <p role="alert" className="text-center text-[11px] font-semibold text-nt">{avatarError}</p>}
             </div>
             <div className="min-w-0">
               <h2 className="truncate text-base font-extrabold text-ink">
@@ -379,6 +425,14 @@ export function ProfilKaryawanPage({
           </button>
         </div>
       </form>
+
+      <AvatarCropModal
+        open={Boolean(cropSource)}
+        imageSrc={cropSource}
+        saving={savingAvatar}
+        onClose={() => setCropSource(null)}
+        onConfirm={(dataUrl) => void handleConfirmCrop(dataUrl)}
+      />
     </div>
   );
 }

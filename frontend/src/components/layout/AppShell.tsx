@@ -31,6 +31,7 @@ import {
   X,
 } from "lucide-react";
 import { UserAvatar } from "../ui/UserAvatar";
+import { setSyncedAvatar } from "../../lib/avatar";
 import { apiRequest } from "../../lib/api";
 import type {
   ExpenseClaimItem,
@@ -363,6 +364,12 @@ export function AppShell({
     setInvitePopup(null);
   }
   const showLabels = mobileOpen || !collapsed;
+  useEffect(() => {
+    if (user.avatar_url !== undefined) {
+      setSyncedAvatar(user.id, user.avatar_url ?? null);
+    }
+  }, [user.id, user.avatar_url]);
+
   const profilePath = user.role === "direktur" ? "/direktur/profil" : "/karyawan/profil";
   const isProfileActive = location.pathname === profilePath;
 
@@ -501,7 +508,7 @@ export function AppShell({
                   <UserAvatar
                     name={user.full_name}
                     role={user.role}
-                    userId={user.id}
+                    userId={user.id} avatarUrl={user.avatar_url}
                     size="lg"
                   />
                   {showLabels && (
@@ -729,7 +736,7 @@ export function AppShell({
                   <UserAvatar
                     name={user.full_name}
                     role={user.role}
-                    userId={user.id}
+                    userId={user.id} avatarUrl={user.avatar_url}
                     size="sm"
                     className="h-10 w-10"
                   />
@@ -752,7 +759,7 @@ export function AppShell({
                       <UserAvatar
                         name={user.full_name}
                         role={user.role}
-                        userId={user.id}
+                        userId={user.id} avatarUrl={user.avatar_url}
                         size="md"
                       />
                       <div className="min-w-0 flex-1">

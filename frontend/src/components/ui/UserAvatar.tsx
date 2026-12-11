@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AVATAR_UPDATED_EVENT, getCustomAvatar } from "../../lib/avatar";
+import { AVATAR_UPDATED_EVENT, getSyncedAvatar } from "../../lib/avatar";
 import type { UserRole } from "../../types/api";
 
 const SIZE_CLASSES: Record<"sm" | "md" | "lg" | "xl", string> = {
@@ -13,34 +13,48 @@ export function UserAvatar({
   name,
   role = "karyawan",
   userId,
+  avatarUrl,
   size = "md",
   className = "",
 }: {
   name: string;
   role?: UserRole;
   userId?: string;
+  avatarUrl?: string | null;
   size?: "sm" | "md" | "lg" | "xl";
   className?: string;
 }) {
-  const [customUrl, setCustomUrl] = useState<string | null>(() =>
-    getCustomAvatar(userId)
+  const [syncedUrl, setSyncedUrl] = useState<string | null>(
+    () => avatarUrl ?? getSyncedAvatar(userId)
   );
+  const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
-    setCustomUrl(getCustomAvatar(userId));
-    const sync = () => setCustomUrl(getCustomAvatar(userId));
+    setImgFailed(false);
+    setSyncedUrl(avatarUrl !== undefined ? avatarUrl : getSyncedAvatar(userId));
+  }, [userId, avatarUrl]);
+
+  useEffect(() => {
+    const sync = (event: Event) => {
+      const detail = (event as CustomEvent<{ userId?: string; url?: string | null }>).detail;
+      if (userId && detail?.userId === userId) {
+        setImgFailed(false);
+        setSyncedUrl(detail.url ?? null);
+      }
+    };
     window.addEventListener(AVATAR_UPDATED_EVENT, sync);
     return () => window.removeEventListener(AVATAR_UPDATED_EVENT, sync);
   }, [userId]);
 
   const baseClass = `relative inline-block shrink-0 overflow-hidden rounded-full border-2 border-pr bg-card ${SIZE_CLASSES[size]} ${className}`;
 
-  if (customUrl) {
+  if (syncedUrl && !imgFailed) {
     return (
       <span className={baseClass} aria-label={name}>
         <img
-          src={customUrl}
+          src={syncedUrl}
           alt={name}
+          onError={() => setImgFailed(true)}
           className="h-full w-full object-cover"
         />
       </span>

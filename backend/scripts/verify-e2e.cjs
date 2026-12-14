@@ -115,13 +115,9 @@ function assert(cond, msg) {
     const wibNow = new Date(Date.now() + 7 * 60 * 60 * 1000);
     const pad2 = (n) => String(n).padStart(2, "0");
     const todayStr = `${wibNow.getUTCFullYear()}-${pad2(wibNow.getUTCMonth() + 1)}-${pad2(wibNow.getUTCDate())}`;
+    // Gunakan slot 1 menit (00:01-00:02 WIB) agar tidak bentrok dengan jadwal kerja aktif di siang/malam hari
     const startTodayIso = `${todayStr}T00:01:00+07:00`;
-    const endPastMs = Math.max(
-      new Date(startTodayIso).getTime() + 60_000,
-      Date.now() - 2 * 60_000
-    );
-    const endPastWib = new Date(endPastMs + 7 * 60 * 60 * 1000);
-    const endTodayIso = `${endPastWib.getUTCFullYear()}-${pad2(endPastWib.getUTCMonth() + 1)}-${pad2(endPastWib.getUTCDate())}T${pad2(endPastWib.getUTCHours())}:${pad2(endPastWib.getUTCMinutes())}:00+07:00`;
+    const endTodayIso = `${todayStr}T00:02:00+07:00`;
 
     const backdateRes = await api("/api/schedules", {
       method: "POST",
@@ -148,7 +144,7 @@ function assert(cond, msg) {
         submit_now: false,
       },
     });
-    assert(draftSched.status === 201, "Draft jadwal gagal");
+    assert(draftSched.status === 201, `Draft jadwal gagal (${draftSched.status}: ${draftSched.data?.message || "tanpa pesan"})`);
     created.scheduleId = draftSched.data.data.id;
 
     assert((await api(`/api/schedules/${created.scheduleId}/submit`, { method: "PATCH", token: empToken })).status === 200, "Submit jadwal gagal");

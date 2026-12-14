@@ -303,6 +303,41 @@ router.patch("/profile", authenticateToken, async (req: AuthRequest, res: Respon
   });
 });
 
+/**
+ * @openapi
+ * /api/auth/avatar:
+ *   post:
+ *     tags:
+ *       - Authentication
+ *     summary: Unggah foto profil hasil crop (JPG/PNG/WEBP maks 1 MB) ke Supabase Storage
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - base64_data
+ *             properties:
+ *               base64_data:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Foto profil berhasil diperbarui dan disinkronkan lintas perangkat
+ *       400:
+ *         description: Format atau ukuran berkas tidak valid
+ *   delete:
+ *     tags:
+ *       - Authentication
+ *     summary: Hapus foto profil custom dan kembalikan ke avatar maskot bawaan
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Foto profil dikembalikan ke avatar maskot
+ */
 router.post("/avatar", authenticateToken, async (req: AuthRequest, res: Response) => {
   const rawBase64 = typeof req.body?.base64_data === "string" ? req.body.base64_data.trim() : "";
   if (!rawBase64) {

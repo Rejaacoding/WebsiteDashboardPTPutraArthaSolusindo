@@ -17,3 +17,5 @@ desigmn-bundle*
 debug.log
 design-maskot/
 design-maskot*
+.agents/
+skills-lock.json

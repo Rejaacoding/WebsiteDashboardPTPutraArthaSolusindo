@@ -19,18 +19,26 @@ import {
 } from "lucide-react";
 import { useCurrentUser } from "../../components/layout/AppShell";
 import { AppModal } from "../../components/ui/AppModal";
+import { PanicAlertModal } from "../../components/ui/PanicAlertModal";
+import { SleepingFoxEmpty } from "../../components/ui/StateBlocks";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { ErrorAlert } from "../../components/ui/StateBlocks";
 import { StatusPill, type StatusTone } from "../../components/ui/StatusPill";
 import { UserAvatar } from "../../components/ui/UserAvatar";
 import { apiRequest } from "../../lib/api";
 import { formatDateTimeWIB, fromLocalDateTimeInputToWIB } from "../../lib/date";
-import type { ScheduleStatus, WorkScheduleItem } from "../../types/api";
+import type { AvailabilityStatus, ScheduleStatus, WorkScheduleItem } from "../../types/api";
 
 interface EmployeeOption {
   id: string;
   full_name: string;
+  email?: string | null;
   jabatan: string | null;
+  availability_status?: AvailabilityStatus | null;
+  status_start_time?: string | null;
+  status_end_time?: string | null;
+  status_days?: number | null;
+  status_note?: string | null;
 }
 
 interface ConflictItem {
@@ -40,6 +48,33 @@ interface ConflictItem {
   planned_start: string;
   planned_end: string;
   status: string;
+  conflict_user_id?: string;
+  conflict_user_name?: string;
+  conflict_user_email?: string | null;
+  is_partner?: boolean;
+}
+
+function formatAvailabilityLabel(emp?: EmployeeOption | null): string {
+  if (!emp || !emp.availability_status) return "Bekerja";
+  const map: Record<AvailabilityStatus, string> = {
+    bekerja: "Bekerja",
+    beristirahat: "Beristirahat",
+    libur: "Libur",
+    sakit: "Sakit",
+    izin: "Izin",
+  };
+  const base = map[emp.availability_status] || "Bekerja";
+  if (
+    (emp.availability_status === "bekerja" || emp.availability_status === "beristirahat") &&
+    emp.status_start_time &&
+    emp.status_end_time
+  ) {
+    return `${base} · ${emp.status_start_time}-${emp.status_end_time}`;
+  }
+  if (emp.status_days) {
+    return `${base} · ${emp.status_days} hari`;
+  }
+  return base;
 }
 
 type FieldErrorKey = "title" | "clientLocation" | "plannedStart" | "plannedEnd";
@@ -286,6 +321,32 @@ export function AjukanJadwalPage() {
       return { year: dt.getUTCFullYear(), month: dt.getUTCMonth() };
     }
   );
+  const [calendarTargetId, setCalendarTargetId] = useState<string>("me");
+  const [colleagueSchedules, setColleagueSchedules] = useState<WorkScheduleItem[]>([]);
+  const [loadingColleagueSchedules, setLoadingColleagueSchedules] = useState(false);
+  const [panicError, setPanicError] = useState<{ title: string; message: string } | null>(null);
+
+  useEffect(() => {
+    if (calendarTargetId === "me") {
+      setColleagueSchedules([]);
+      return;
+    }
+    let cancelled = false;
+    setLoadingColleagueSchedules(true);
+    apiRequest<{ data: WorkScheduleItem[] }>(`/api/schedules/colleague/${calendarTargetId}`)
+      .then((res) => {
+        if (!cancelled) setColleagueSchedules(res.data || []);
+      })
+      .catch(() => {
+        if (!cancelled) setColleagueSchedules([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingColleagueSchedules(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [calendarTargetId]);
 
   const loadReferenceData = useCallback(async () => {
     setLoadingEmployees(true);
@@ -376,6 +437,9 @@ export function AjukanJadwalPage() {
         planned_start: startIso,
         planned_end: endIso,
       });
+      if (selectedParticipants.length > 0) {
+        query.set("participant_ids", selectedParticipants.join(","));
+      }
 
       apiRequest<{ has_conflict: boolean; conflicts: ConflictItem[] }>(
         `/api/schedules/check-conflict?${query.toString()}`
@@ -492,6 +556,9 @@ export function AjukanJadwalPage() {
         planned_start: startIso,
         planned_end: endIso,
       });
+      if (selectedParticipants.length > 0) {
+        query.set("participant_ids", selectedParticipants.join(","));
+      }
       const res = await apiRequest<{
         has_conflict: boolean;
         conflicts: ConflictItem[];
@@ -557,10 +624,23 @@ export function AjukanJadwalPage() {
     }
   }
 
+  const viewedColleague = useMemo(
+    () =>
+      calendarTargetId === "me"
+        ? null
+        : employees.find((emp) => emp.id === calendarTargetId) || null,
+    [calendarTargetId, employees]
+  );
+
+  const activeCalendarSchedules = useMemo(
+    () => (calendarTargetId === "me" ? mySchedules : colleagueSchedules),
+    [calendarTargetId, mySchedules, colleagueSchedules]
+  );
+
   const eventDateStatus = useMemo(() => {
     const map = new Map<string, "scheduled" | "pending">();
-    for (const s of mySchedules) {
-      if (!["approved", "completed", "pending"].includes(s.status)) continue;
+    for (const s of activeCalendarSchedules) {
+      if (!["approved", "pending"].includes(s.status)) continue;
       const startKey = getWibDateKey(s.planned_start);
       const endKey = getWibDateKey(s.planned_end) || startKey;
       if (!startKey) continue;
@@ -576,18 +656,22 @@ export function AjukanJadwalPage() {
       }
     }
     return map;
-  }, [mySchedules]);
+  }, [activeCalendarSchedules]);
 
   const agendaForDate = useMemo(
     () =>
-      mySchedules
-        .filter((s) => scheduleOccursOnDate(s, selectedDateKey))
+      activeCalendarSchedules
+        .filter(
+          (s) =>
+            ["approved", "pending"].includes(s.status) &&
+            scheduleOccursOnDate(s, selectedDateKey)
+        )
         .sort(
           (a, b) =>
             new Date(a.planned_start).getTime() -
             new Date(b.planned_start).getTime()
         ),
-    [mySchedules, selectedDateKey]
+    [activeCalendarSchedules, selectedDateKey]
   );
 
   const miniGrid = useMemo(
@@ -1005,7 +1089,9 @@ export function AjukanJadwalPage() {
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h2 className="text-[15px] font-extrabold text-ink">
-                  Kalender saya · {currentUser.full_name}
+                  {viewedColleague
+                    ? `Kalender · ${viewedColleague.full_name}`
+                    : `Kalender saya · ${currentUser.full_name}`}
                 </h2>
                 <p className="text-xs text-muted">
                   {MONTH_NAMES[miniMonth.month]} {miniMonth.year}
@@ -1029,6 +1115,38 @@ export function AjukanJadwalPage() {
                   <ChevronRight className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
+            </div>
+
+            <div className="mt-3 space-y-2 rounded-[12px] border border-line bg-field p-2.5">
+              <label
+                htmlFor="calendar-colleague-select"
+                className="block text-[11px] font-bold text-muted"
+              >
+                Lihat kalender rekan kerja
+              </label>
+              <select
+                id="calendar-colleague-select"
+                value={calendarTargetId}
+                onChange={(e) => setCalendarTargetId(e.target.value)}
+                className="min-h-[40px] w-full rounded-[10px] border border-ctrl-border bg-card px-3 py-1.5 text-xs font-bold text-ink focus:border-pr focus:outline-none"
+              >
+                <option value="me">Saya ({currentUser.full_name})</option>
+                {employees
+                  .filter((emp) => emp.id !== currentUser.id)
+                  .map((emp) => (
+                    <option key={emp.id} value={emp.id}>
+                      {emp.full_name} ({formatAvailabilityLabel(emp)})
+                    </option>
+                  ))}
+              </select>
+              {viewedColleague && (
+                <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-muted">
+                  <span className="font-semibold text-ink">
+                    Status: {formatAvailabilityLabel(viewedColleague)}
+                  </span>
+                  {loadingColleagueSchedules && <span>Memuat jadwal...</span>}
+                </div>
+              )}
             </div>
 
             <div className="mt-2.5 grid grid-cols-7 gap-1 text-center text-xs">
@@ -1116,9 +1234,7 @@ export function AjukanJadwalPage() {
                   {schedulesError}
                 </p>
               ) : agendaForDate.length === 0 ? (
-                <p className="mt-3 flex min-h-[140px] flex-1 items-center justify-center rounded-[12px] border border-dashed border-line bg-field px-4 py-6 text-center text-xs text-muted">
-                  Belum ada agenda pada tanggal ini.
-                </p>
+                <SleepingFoxEmpty compact title="Belum ada agenda pada tanggal ini" className="mt-3 flex-1 rounded-[12px] border border-dashed border-line bg-field" />
               ) : (
                 <div className="mt-3 flex-1 space-y-2.5 overflow-y-auto pr-0.5">
                   {agendaForDate.map((item) => {
@@ -1238,50 +1354,89 @@ export function AjukanJadwalPage() {
         </div>
       </AppModal>
 
-      <AppModal
-        open={confirmModal === "conflict"}
-        onClose={() => setConfirmModal("none")}
-        title="Jadwal bentrok"
-        maxWidthClass="max-w-[460px]"
-      >
-        <div className="text-center">
-          <div className="pas-pop-modal mx-auto mb-3 flex h-[72px] w-[72px] items-center justify-center rounded-full bg-err text-nt">
-            <AlertTriangle className="h-9 w-9" aria-hidden="true" />
-          </div>
-          <p className="text-sm text-muted">
-            Jadwal ini tumpang tindih dengan jadwal lain Anda.
-          </p>
+      {(() => {
+        const partnerConflict = modalConflicts.find((c) => c.is_partner);
+        const partnerName = partnerConflict?.conflict_user_name || "";
+        const partnerEmail =
+          partnerConflict?.conflict_user_email ||
+          employees.find((emp) => emp.id === partnerConflict?.conflict_user_id)?.email ||
+          "";
 
-          <div className="mt-4 divide-y divide-line rounded-[14px] border border-line bg-field px-3.5 text-left">
-            {modalConflicts.map((c) => (
-              <div key={c.id} className="py-2.5 text-xs">
-                <p className="font-bold text-ink">{c.title}</p>
-                <p className="mt-0.5 text-muted">
-                  {c.client_location} · {formatDateTimeWIB(c.planned_start)} -{" "}
-                  {formatDateTimeWIB(c.planned_end)}
-                </p>
+        return (
+          <PanicAlertModal
+            open={confirmModal === "conflict"}
+            onClose={() => setConfirmModal("none")}
+            title={
+              partnerConflict
+                ? `Jadwal bentrok dengan ${partnerName}`
+                : "Jadwal kerja bentrok"
+            }
+            message={
+              partnerConflict ? (
+                <>
+                  Maaf, <strong className="text-ink">{partnerName}</strong> sudah
+                  memiliki jadwal lain pada waktu yang beririsan. Silakan hubungi{" "}
+                  <strong className="text-ink">{partnerName}</strong> terlebih
+                  dahulu untuk koordinasi atau ubah jadwal.
+                </>
+              ) : (
+                "Jadwal ini tumpang tindih dengan jadwal aktif Anda yang lain. Sistem menahan pengajuan hingga waktunya disesuaikan."
+              )
+            }
+            detail={
+              <div className="divide-y divide-line">
+                {modalConflicts.map((c) => (
+                  <div key={`${c.id}-${c.conflict_user_id || "self"}`} className="flex items-start gap-2 py-2 first:pt-0 last:pb-0">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-nt" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <p className="font-bold text-ink">
+                        {c.title}
+                        {c.is_partner && c.conflict_user_name ? ` (${c.conflict_user_name})` : ""}
+                      </p>
+                      <p className="mt-0.5 text-muted">
+                        {c.client_location} · {formatDateTimeWIB(c.planned_start)} -{" "}
+                        {formatDateTimeWIB(c.planned_end)}
+                      </p>
+                    </div>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            }
+            primaryLabel="Ubah jadwal"
+            onPrimaryAction={() => setConfirmModal("none")}
+            secondaryLabel={partnerConflict ? `Hubungi ${partnerName}` : undefined}
+            onSecondaryAction={
+              partnerConflict
+                ? () => {
+                    const subject = encodeURIComponent(
+                      `Koordinasi Bentrok Jadwal: ${title.trim() || "Pengajuan Jadwal"}`
+                    );
+                    const body = encodeURIComponent(
+                      `Halo ${partnerName}, jadwal "${title.trim()}" beririsan dengan jadwal "${partnerConflict.title}". Mohon koordinasi penyesuaian waktunya.`
+                    );
+                    if (partnerEmail) {
+                      window.location.href = `mailto:${partnerEmail}?subject=${subject}&body=${body}`;
+                    } else {
+                      setConfirmModal("none");
+                      setPanicError({
+                        title: `Koordinasi dengan ${partnerName}`,
+                        message: `Silakan hubungi ${partnerName} melalui grup kantor untuk menyelaraskan jadwal "${partnerConflict.title}".`,
+                      });
+                    }
+                  }
+                : undefined
+            }
+          />
+        );
+      })()}
 
-          <div className="mt-5 flex flex-col gap-2">
-            <button
-              type="button"
-              onClick={() => setConfirmModal("none")}
-              className="min-h-[44px] w-full rounded-[12px] bg-pr px-4 py-2.5 text-[15px] font-bold text-ink transition-all duration-150 hover:-translate-y-[1px] hover:bg-pr-hover"
-            >
-              Ubah jadwal
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmModal("none")}
-              className="min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-card px-4 py-2.5 text-[15px] font-bold text-ink transition-all duration-150 hover:-translate-y-[1px] hover:bg-soft"
-            >
-              Batal
-            </button>
-          </div>
-        </div>
-      </AppModal>
+      <PanicAlertModal
+        open={Boolean(panicError)}
+        onClose={() => setPanicError(null)}
+        title={panicError?.title || "Perhatian"}
+        message={panicError?.message || ""}
+        primaryLabel="Mengerti"
+      />
     </div>
   );
 }

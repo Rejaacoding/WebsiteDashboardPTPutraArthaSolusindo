@@ -16,6 +16,7 @@ import { useCurrentUser } from "../../components/layout/AppShell";
 import { PageHeader } from "../../components/ui/PageHeader";
 import {
   EmptyStateCard,
+  SleepingFoxEmpty,
   ErrorAlert,
   LoadingCardSkeleton,
 } from "../../components/ui/StateBlocks";
@@ -925,11 +926,15 @@ export function DashboardKaryawanPage() {
                 </h3>
 
                 {selectedDateAgenda.length === 0 ? (
-                  <div className="flex flex-1 items-center justify-center py-4 text-center text-[15px] text-muted">
-                    {selectedDateKey === todayKey
-                      ? "Belum ada acara hari ini"
-                      : "Belum ada acara pada tanggal ini"}
-                  </div>
+                  <SleepingFoxEmpty
+                    compact
+                    title={
+                      selectedDateKey === todayKey
+                        ? "Belum ada acara hari ini"
+                        : "Belum ada acara pada tanggal ini"
+                    }
+                    className="flex-1"
+                  />
                 ) : (
                   <ul className="mt-2 flex flex-1 flex-col justify-around gap-2">
                     {selectedDateAgenda.map((item) => (
@@ -988,9 +993,11 @@ export function DashboardKaryawanPage() {
               </p>
 
               {latestSubmissions.length === 0 ? (
-                <p className="my-3 rounded-[12px] bg-field px-3 py-4 text-center text-[14px] text-muted">
-                  Belum ada pengajuan jadwal kerja.
-                </p>
+                <SleepingFoxEmpty
+                  compact
+                  title="Belum ada pengajuan jadwal kerja"
+                  className="my-3 rounded-[12px] bg-field"
+                />
               ) : (
                 <div className="my-3 divide-y divide-line">
                   {latestSubmissions.map((item) => {
@@ -1049,9 +1056,11 @@ export function DashboardKaryawanPage() {
               </div>
 
               {!latestReport ? (
-                <div className="my-3 rounded-[12px] bg-field px-3 py-6 text-center text-[14px] text-muted">
-                  Belum ada laporan kerja yang dibuat.
-                </div>
+                <SleepingFoxEmpty
+                  compact
+                  title="Belum ada laporan kerja yang dibuat"
+                  className="my-3 rounded-[12px] bg-field"
+                />
               ) : (
                 <>
                   <p className="text-[26px] font-extrabold leading-tight text-ink">

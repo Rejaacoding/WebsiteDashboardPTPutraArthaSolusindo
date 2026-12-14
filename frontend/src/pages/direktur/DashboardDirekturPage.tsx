@@ -16,6 +16,7 @@ import { useCurrentUser } from "../../components/layout/AppShell";
 import { PageHeader } from "../../components/ui/PageHeader";
 import {
   EmptyStateCard,
+  SleepingFoxEmpty,
   ErrorAlert,
   LoadingCardSkeleton,
 } from "../../components/ui/StateBlocks";
@@ -799,9 +800,7 @@ export function DashboardDirekturPage() {
               </div>
 
               {claimCardStats.latestTwoClaims.length === 0 ? (
-                <p className="rounded-[12px] bg-field px-3 py-4 text-center text-xs text-muted">
-                  Belum ada klaim yang perlu ditinjau atau ditransfer.
-                </p>
+                <SleepingFoxEmpty compact title="Belum ada klaim yang perlu ditinjau atau ditransfer" />
               ) : (
                 <div className="divide-y divide-line">
                   {claimCardStats.latestTwoClaims.map((claim) => (

@@ -552,6 +552,8 @@ export function PersetujuanPage() {
                     <div className="flex items-center gap-2.5 lg:w-48 lg:shrink-0">
                       <UserAvatar
                         name={entry.employeeName}
+                        userId={entry.kind === "schedule" ? entry.schedule.created_by : entry.claim.submitted_by}
+                        avatarUrl={entry.kind === "schedule" ? entry.schedule.creator?.avatar_url : undefined}
                         size="sm"
                         className="shrink-0"
                       />
@@ -566,10 +568,35 @@ export function PersetujuanPage() {
                     </div>
 
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-bold text-ink">
-                        {entry.title}
-                      </p>
-                      <p className="truncate text-xs text-muted">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate text-[13px] font-bold text-ink">
+                          {entry.title}
+                        </p>
+                        {entry.kind === "schedule" &&
+                          Array.isArray(entry.schedule.participants) &&
+                          entry.schedule.participants.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {entry.schedule.participants.map((partner) => (
+                                <span
+                                  key={partner.id}
+                                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-field px-2 py-0.5 text-[11px] font-bold text-ink"
+                                >
+                                  <UserAvatar
+                                    name={partner.full_name}
+                                    userId={partner.id}
+                                    role={partner.role || "karyawan"}
+                                    avatarUrl={partner.avatar_url}
+                                    className="!h-5 !w-5 !border"
+                                  />
+                                  <span className="max-w-[120px] truncate">
+                                    {partner.full_name}
+                                  </span>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-muted">
                         {entry.subtitle}
                       </p>
                     </div>
@@ -683,9 +710,14 @@ export function PersetujuanPage() {
         {detailItem && detailItem.kind === "schedule" && (
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-3 rounded-[14px] border border-line bg-field px-4 py-3">
-              <div className="flex min-w-0 items-center gap-3">
-                <UserAvatar name={detailItem.employeeName} size="md" />
-                <div className="min-w-0">
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <UserAvatar
+                  name={detailItem.employeeName}
+                  userId={detailItem.schedule.created_by}
+                  avatarUrl={detailItem.schedule.creator?.avatar_url}
+                  size="md"
+                />
+                <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusPill tone="neutral" className="uppercase">
                       JADWAL
@@ -698,12 +730,40 @@ export function PersetujuanPage() {
                       {getScheduleStatusMeta(detailItem.schedule.status).label}
                     </StatusPill>
                   </div>
-                  <p className="mt-1 truncate text-sm font-bold text-ink">
-                    {detailItem.employeeName}
-                  </p>
-                  <p className="truncate text-xs text-muted">
-                    {detailItem.employeeRole}
-                  </p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-ink">
+                        {detailItem.employeeName}
+                      </p>
+                      <p className="truncate text-xs text-muted">
+                        {detailItem.employeeRole}
+                      </p>
+                    </div>
+
+                    {Array.isArray(detailItem.schedule.participants) &&
+                      detailItem.schedule.participants.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 border-l border-line pl-2.5">
+                          {detailItem.schedule.participants.map((partner) => (
+                            <span
+                              key={partner.id}
+                              className="inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-2.5 py-1 text-xs font-bold text-ink"
+                            >
+                              <UserAvatar
+                                name={partner.full_name}
+                                userId={partner.id}
+                                role={partner.role || "karyawan"}
+                                avatarUrl={partner.avatar_url}
+                                size="sm"
+                                className="!h-6 !w-6 !border"
+                              />
+                              <span className="max-w-[130px] truncate">
+                                {partner.full_name}
+                              </span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                  </div>
                 </div>
               </div>
 

@@ -72,17 +72,72 @@ export function validateSchedulePayload(input: Partial<CreateScheduleInput>): st
   return null;
 }
 
-// Cek bentrok jadwal berstatus approved milik karyawan terkait
+// Cek bentrok jadwal berstatus approved/pending milik pemohon DAN rekan kerja yang diajak
 export async function checkScheduleConflict(
   userId: string,
   plannedStart: string,
   plannedEnd: string,
-  excludeScheduleId?: string
+  excludeScheduleId?: string,
+  participantIds: string[] = []
 ) {
+  const uniquePartners = Array.from(
+    new Set((participantIds || []).filter((pid) => pid && pid !== userId))
+  );
+
+  // Jalur standar (hanya pemohon) dipertahankan kompatibel dengan unit test
+  if (uniquePartners.length === 0) {
+    let query = supabase
+      .from("work_schedules")
+      .select("id, title, client_location, planned_start, planned_end, status")
+      .eq("created_by", userId)
+      .in("status", ["approved", "pending"]);
+
+    if (excludeScheduleId) {
+      query = query.neq("id", excludeScheduleId);
+    }
+
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+
+    const conflicts = (data || [])
+      .filter((item) =>
+        hasTimeOverlap(plannedStart, plannedEnd, item.planned_start, item.planned_end)
+      )
+      .map((item) => ({
+        ...item,
+        conflict_user_id: userId,
+        conflict_user_name: "Anda",
+        conflict_user_email: null as string | null,
+        is_partner: false,
+      }));
+
+    return {
+      has_conflict: conflicts.length > 0,
+      conflicts,
+    };
+  }
+
+  // Jalur tim: cek bentrok untuk pemohon + seluruh rekan kerja (sebagai pembuat maupun peserta)
+  const targetUserIds = new Set<string>([userId, ...uniquePartners]);
+
   let query = supabase
     .from("work_schedules")
-    .select("id, title, client_location, planned_start, planned_end, status")
-    .eq("created_by", userId)
+    .select(
+      `
+      id,
+      title,
+      client_location,
+      planned_start,
+      planned_end,
+      status,
+      created_by,
+      creator:profiles!work_schedules_created_by_fkey(id, full_name, email),
+      schedule_participants(
+        profile_id,
+        profile:profiles(id, full_name, email)
+      )
+    `
+    )
     .in("status", ["approved", "pending"]);
 
   if (excludeScheduleId) {
@@ -92,9 +147,63 @@ export async function checkScheduleConflict(
   const { data, error } = await query;
   if (error) throw new Error(error.message);
 
-  const conflicts = (data || []).filter((item) =>
-    hasTimeOverlap(plannedStart, plannedEnd, item.planned_start, item.planned_end)
-  );
+  const conflicts: Array<{
+    id: string;
+    title: string;
+    client_location: string;
+    planned_start: string;
+    planned_end: string;
+    status: string;
+    conflict_user_id: string;
+    conflict_user_name: string;
+    conflict_user_email: string | null;
+    is_partner: boolean;
+  }> = [];
+
+  for (const row of data || []) {
+    if (!hasTimeOverlap(plannedStart, plannedEnd, row.planned_start, row.planned_end)) {
+      continue;
+    }
+
+    const involved = new Map<string, { full_name: string; email: string | null }>();
+    if (row.created_by && targetUserIds.has(row.created_by)) {
+      const creatorObj = Array.isArray(row.creator) ? row.creator[0] : row.creator;
+      involved.set(row.created_by, {
+        full_name: creatorObj?.full_name || "Karyawan",
+        email: creatorObj?.email || null,
+      });
+    }
+
+    if (Array.isArray(row.schedule_participants)) {
+      for (const p of row.schedule_participants as Array<{
+        profile_id?: string;
+        profile?: { id?: string; full_name?: string; email?: string } | Array<{ id?: string; full_name?: string; email?: string }> | null;
+      }>) {
+        if (p?.profile_id && targetUserIds.has(p.profile_id)) {
+          const prof = Array.isArray(p.profile) ? p.profile[0] : p.profile;
+          involved.set(p.profile_id, {
+            full_name: prof?.full_name || "Rekan Kerja",
+            email: prof?.email || null,
+          });
+        }
+      }
+    }
+
+    for (const [uid, meta] of involved.entries()) {
+      conflicts.push({
+        id: row.id,
+        title: row.title,
+        client_location: row.client_location,
+        planned_start: row.planned_start,
+        planned_end: row.planned_end,
+        status: row.status,
+        conflict_user_id: uid,
+        conflict_user_name: uid === userId ? "Anda" : meta.full_name,
+        conflict_user_email: meta.email,
+        is_partner: uid !== userId,
+      });
+    }
+  }
 
   return {
     has_conflict: conflicts.length > 0,
@@ -113,8 +222,11 @@ export async function listSchedules(
     .select(
       `
       *,
-      creator:profiles!work_schedules_created_by_fkey(id, full_name, jabatan),
-      schedule_participants(profile_id)
+      creator:profiles!work_schedules_created_by_fkey(id, full_name, jabatan, role),
+      schedule_participants(
+        profile_id,
+        profile:profiles(id, full_name, jabatan, role)
+      )
     `
     )
     .order("planned_start", { ascending: true });
@@ -126,12 +238,82 @@ export async function listSchedules(
   const { data, error } = await query;
   if (error) throw new Error(error.message);
 
-  const rows = (data || []).map((row) => ({
-    ...row,
-    participant_ids: Array.isArray(row.schedule_participants)
-      ? row.schedule_participants.map((p: { profile_id: string }) => p.profile_id)
-      : [],
-  }));
+  // Kumpulkan semua ID creator & rekan kerja untuk signed URL avatar lintas perangkat
+  const profileIds = new Set<string>();
+  for (const row of data || []) {
+    if (row.created_by) profileIds.add(String(row.created_by));
+    if (Array.isArray(row.schedule_participants)) {
+      for (const p of row.schedule_participants as Array<{ profile_id?: string }>) {
+        if (p?.profile_id) profileIds.add(String(p.profile_id));
+      }
+    }
+  }
+
+  const avatarUrlMap = new Map<string, string | null>();
+  const storageApi = (supabase as unknown as {
+    storage?: {
+      from: (bucket: string) => {
+        createSignedUrl: (
+          path: string,
+          expiresIn: number
+        ) => Promise<{ data: { signedUrl?: string } | null; error: unknown }>;
+      };
+    };
+  }).storage;
+
+  if (storageApi && profileIds.size > 0) {
+    await Promise.all(
+      Array.from(profileIds).map(async (pid) => {
+        try {
+          const { data: signed, error: signErr } = await storageApi
+            .from("receipts-and-reports")
+            .createSignedUrl(`avatars/${pid}.jpg`, 60 * 60 * 24);
+          avatarUrlMap.set(pid, !signErr && signed?.signedUrl ? signed.signedUrl : null);
+        } catch {
+          avatarUrlMap.set(pid, null);
+        }
+      })
+    );
+  }
+
+  const rows = (data || []).map((row) => {
+    const rawParts = Array.isArray(row.schedule_participants)
+      ? (row.schedule_participants as Array<{
+          profile_id: string;
+          profile?: {
+            id: string;
+            full_name: string;
+            jabatan: string | null;
+            role?: "karyawan" | "direktur";
+          } | null;
+        }>)
+      : [];
+
+    const participants = rawParts
+      .map((p) => {
+        if (!p?.profile) return null;
+        return {
+          id: p.profile.id,
+          full_name: p.profile.full_name,
+          jabatan: p.profile.jabatan ?? null,
+          role: p.profile.role ?? "karyawan",
+          avatar_url: avatarUrlMap.get(p.profile.id) ?? null,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+
+    return {
+      ...row,
+      creator: row.creator
+        ? {
+            ...row.creator,
+            avatar_url: avatarUrlMap.get(row.creator.id) ?? null,
+          }
+        : undefined,
+      participant_ids: rawParts.map((p) => p.profile_id),
+      participants,
+    };
+  });
 
   if (role === "direktur") {
     return rows;
@@ -359,7 +541,7 @@ export async function reviewSchedule(
 export async function listEmployees() {
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, full_name, jabatan, role")
+    .select("id, full_name, email, jabatan, role, availability_status, status_start_time, status_end_time, status_days, status_note")
     .eq("role", "karyawan")
     .order("full_name", { ascending: true });
 
@@ -477,4 +659,45 @@ export async function completeSchedule(
       duration_diff_minutes: actualMinutes - plannedMinutes,
     },
   };
+}
+
+// Ambil jadwal aktif (approved & pending) milik rekan kerja tertentu untuk cek ketersediaan (W2)
+export async function listColleagueSchedules(employeeId: string) {
+  const { data, error } = await supabase
+    .from("work_schedules")
+    .select(
+      `
+      id,
+      created_by,
+      title,
+      client_location,
+      category,
+      planned_start,
+      planned_end,
+      status,
+      schedule_participants(profile_id)
+    `
+    )
+    .in("status", ["approved", "pending"])
+    .order("planned_start", { ascending: true });
+
+  if (error) throw new Error(error.message);
+
+  return (data || [])
+    .filter((row) => {
+      const partIds = Array.isArray(row.schedule_participants)
+        ? (row.schedule_participants as Array<{ profile_id: string }>).map((p) => p.profile_id)
+        : [];
+      return row.created_by === employeeId || partIds.includes(employeeId);
+    })
+    .map((row) => ({
+      id: row.id,
+      created_by: row.created_by,
+      title: row.title,
+      client_location: row.client_location,
+      category: row.category,
+      planned_start: row.planned_start,
+      planned_end: row.planned_end,
+      status: row.status,
+    }));
 }

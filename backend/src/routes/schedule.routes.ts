@@ -9,6 +9,7 @@ import {
   completeSchedule,
   validateCompleteSchedulePayload,
   createSchedule,
+  listColleagueSchedules,
   listEmployees,
   listSchedules,
   reviewSchedule,
@@ -65,10 +66,31 @@ router.get("/employees", authenticateToken, async (_req, res) => {
  *       200:
  *         description: Hasil pemeriksaan bentrok jadwal
  */
+router.get("/colleague/:employeeId", authenticateToken, async (req: AuthRequest, res) => {
+  const employeeId = String(req.params.employeeId || "").trim();
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuidRegex.test(employeeId)) {
+    res.status(400).json({ message: "ID karyawan tidak valid." });
+    return;
+  }
+
+  try {
+    const schedules = await listColleagueSchedules(employeeId);
+    res.json({ data: schedules });
+  } catch (err) {
+    res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+  }
+});
+
 router.get("/check-conflict", authenticateToken, async (req: AuthRequest, res) => {
   const plannedStart = String(req.query.planned_start || "");
   const plannedEnd = String(req.query.planned_end || "");
   const excludeId = req.query.exclude_id ? String(req.query.exclude_id) : undefined;
+  const rawPartners = req.query.participant_ids ? String(req.query.participant_ids) : "";
+  const participantIds = rawPartners
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
 
   if (!plannedStart || !plannedEnd) {
     res.status(400).json({ message: "Parameter planned_start dan planned_end wajib diisi." });
@@ -76,7 +98,13 @@ router.get("/check-conflict", authenticateToken, async (req: AuthRequest, res) =
   }
 
   try {
-    const result = await checkScheduleConflict(req.user!.id, plannedStart, plannedEnd, excludeId);
+    const result = await checkScheduleConflict(
+      req.user!.id,
+      plannedStart,
+      plannedEnd,
+      excludeId,
+      participantIds
+    );
     res.json(result);
   } catch (err) {
     res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
@@ -173,6 +201,26 @@ router.post(
     }
 
     try {
+      const conflictCheck = await checkScheduleConflict(
+        req.user!.id,
+        req.body.planned_start,
+        req.body.planned_end,
+        undefined,
+        Array.isArray(req.body.participant_ids) ? req.body.participant_ids : []
+      );
+
+      if (conflictCheck.has_conflict) {
+        const firstPartner = conflictCheck.conflicts.find((c) => c.is_partner);
+        const message = firstPartner
+          ? `Maaf, ${firstPartner.conflict_user_name} sudah memiliki jadwal "${firstPartner.title}" pada waktu yang beririsan. Silakan hubungi ${firstPartner.conflict_user_name} atau ubah jadwal.`
+          : "Jadwal kerja bentrok dengan jadwal aktif Anda yang lain. Silakan pilih waktu berbeda.";
+        res.status(409).json({
+          message,
+          conflicts: conflictCheck.conflicts,
+        });
+        return;
+      }
+
       const created = await createSchedule(req.user!.id, req.body);
       res.status(201).json({
         message: req.body.submit_now

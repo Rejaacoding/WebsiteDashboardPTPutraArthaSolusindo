@@ -1,4 +1,5 @@
 export type UserRole = "karyawan" | "direktur";
+export type AvailabilityStatus = "bekerja" | "beristirahat" | "libur" | "sakit" | "izin";
 
 export type ScheduleStatus =
   | "draft"
@@ -21,6 +22,12 @@ export interface UserProfile {
   bank_account_number?: string | null;
   bank_account_holder?: string | null;
   avatar_url?: string | null;
+  availability_status?: AvailabilityStatus | null;
+  status_start_time?: string | null;
+  status_end_time?: string | null;
+  status_days?: number | null;
+  status_note?: string | null;
+  status_updated_at?: string | null;
 }
 
 export interface WorkScheduleItem {
@@ -38,10 +45,31 @@ export interface WorkScheduleItem {
   actual_end?: string | null;
   actual_change_reason?: string | null;
   participant_ids?: string[];
+  participants?: Array<{
+    id: string;
+    full_name: string;
+    jabatan: string | null;
+    role?: UserRole;
+    avatar_url?: string | null;
+  availability_status?: AvailabilityStatus | null;
+  status_start_time?: string | null;
+  status_end_time?: string | null;
+  status_days?: number | null;
+  status_note?: string | null;
+  status_updated_at?: string | null;
+  }>;
   creator?: {
     id: string;
     full_name: string;
     jabatan: string | null;
+    role?: UserRole;
+    avatar_url?: string | null;
+  availability_status?: AvailabilityStatus | null;
+  status_start_time?: string | null;
+  status_end_time?: string | null;
+  status_days?: number | null;
+  status_note?: string | null;
+  status_updated_at?: string | null;
   };
 }
 

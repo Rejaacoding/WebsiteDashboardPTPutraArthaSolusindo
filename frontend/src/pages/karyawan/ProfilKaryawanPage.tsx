@@ -4,12 +4,27 @@ import { PageHeader } from "../../components/ui/PageHeader";
 import { StatusPill } from "../../components/ui/StatusPill";
 import { Camera, RotateCcw } from "lucide-react";
 import { UserAvatar } from "../../components/ui/UserAvatar";
+import { AppModal } from "../../components/ui/AppModal";
 import { AvatarCropModal } from "../../components/ui/AvatarCropModal";
+import { PanicAlertModal } from "../../components/ui/PanicAlertModal";
 import { setSyncedAvatar } from "../../lib/avatar";
 import { apiRequest } from "../../lib/api";
-import type { UserProfile } from "../../types/api";
+import type { AvailabilityStatus, UserProfile } from "../../types/api";
 
 const BANK_ACCOUNT_REGEX = /^[0-9\s-]{5,30}$/;
+
+const AVAILABILITY_OPTIONS: Array<{
+  value: AvailabilityStatus;
+  label: string;
+  mode: "time" | "days";
+  tone: "success" | "info" | "warning" | "danger" | "neutral";
+}> = [
+  { value: "bekerja", label: "Bekerja", mode: "time", tone: "success" },
+  { value: "beristirahat", label: "Beristirahat", mode: "time", tone: "info" },
+  { value: "libur", label: "Libur", mode: "days", tone: "neutral" },
+  { value: "sakit", label: "Sakit", mode: "days", tone: "danger" },
+  { value: "izin", label: "Izin", mode: "days", tone: "warning" },
+];
 
 export function ProfilKaryawanPage({
   user,
@@ -39,6 +54,82 @@ export function ProfilKaryawanPage({
     null
   );
   const [passwordError, setPasswordError] = useState<string | null>(null);
+
+  const [availabilityStatus, setAvailabilityStatus] = useState<AvailabilityStatus>(
+    user.availability_status || "bekerja"
+  );
+  const [statusStartTime, setStatusStartTime] = useState<string>(
+    user.status_start_time || "08:00"
+  );
+  const [statusEndTime, setStatusEndTime] = useState<string>(
+    user.status_end_time || "17:00"
+  );
+  const [statusDays, setStatusDays] = useState<string>(
+    user.status_days ? String(user.status_days) : "1"
+  );
+  const [statusNote, setStatusNote] = useState<string>(user.status_note || "");
+  const [savingStatus, setSavingStatus] = useState(false);
+  const [statusSuccess, setStatusSuccess] = useState<string | null>(null);
+  const [panicAlert, setPanicAlert] = useState<{ title: string; message: string } | null>(null);
+  const [statusModalOpen, setStatusModalOpen] = useState(false);
+
+  const activeStatusMeta =
+    AVAILABILITY_OPTIONS.find((opt) => opt.value === availabilityStatus) ||
+    AVAILABILITY_OPTIONS[0];
+  const savedStatusMeta =
+    AVAILABILITY_OPTIONS.find((opt) => opt.value === (user.availability_status || "bekerja")) ||
+    AVAILABILITY_OPTIONS[0];
+
+  async function handleSaveStatus(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setStatusSuccess(null);
+
+    if (activeStatusMeta.mode === "time") {
+      if (!statusStartTime || !statusEndTime) {
+        setPanicAlert({
+          title: "Jam status belum lengkap",
+          message: `Untuk status ${activeStatusMeta.label}, Anda wajib mengisi jam mulai dan jam selesai.`,
+        });
+        return;
+      }
+    } else {
+      const daysNum = Number(statusDays);
+      if (!Number.isInteger(daysNum) || daysNum < 1 || daysNum > 30) {
+        setPanicAlert({
+          title: "Jumlah hari tidak valid",
+          message: `Untuk status ${activeStatusMeta.label}, masukkan jumlah hari antara 1 sampai 30 hari.`,
+        });
+        return;
+      }
+    }
+
+    setSavingStatus(true);
+    try {
+      const res = await apiRequest<{ message: string; user: UserProfile }>(
+        "/api/auth/profile",
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            availability_status: availabilityStatus,
+            status_start_time: activeStatusMeta.mode === "time" ? statusStartTime : null,
+            status_end_time: activeStatusMeta.mode === "time" ? statusEndTime : null,
+            status_days: activeStatusMeta.mode === "days" ? Number(statusDays) : null,
+            status_note: statusNote.trim() || null,
+          }),
+        }
+      );
+      onProfileUpdated(res.user);
+      setStatusSuccess(res.message || "Status aktivitas berhasil diperbarui.");
+      setStatusModalOpen(false);
+    } catch (err) {
+      setPanicAlert({
+        title: "Gagal menyimpan status",
+        message: err instanceof Error ? err.message : "Terjadi kesalahan saat menyimpan status.",
+      });
+    } finally {
+      setSavingStatus(false);
+    }
+  }
 
   const bankName = bankNameDraft ?? (user.bank_name || "");
   const bankAccountNumber =
@@ -206,18 +297,25 @@ export function ProfilKaryawanPage({
 
       {/* Profile Summary Card */}
       <section className="pas-stagger-in rounded-[18px] border border-line bg-card p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
-          <div className="flex min-w-0 items-center gap-3.5">
-            <div className="flex flex-col items-center gap-2">
-              <UserAvatar name={user.full_name} role={user.role} userId={user.id} avatarUrl={user.avatar_url} size="xl" />
+        <div className="flex flex-col gap-4 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex w-full min-w-0 items-center gap-4 sm:w-auto sm:flex-1">
+            <div className="flex shrink-0 flex-col items-center gap-2">
+              <UserAvatar
+                name={user.full_name}
+                role={user.role}
+                userId={user.id}
+                avatarUrl={user.avatar_url}
+                size="xl"
+                className="h-[78px] w-[78px] sm:h-16 sm:w-16"
+              />
               <div className="flex flex-wrap items-center justify-center gap-1.5">
-                <label className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-[10px] border border-ctrl-border bg-card px-2.5 py-1 text-[12px] font-bold text-ink transition-colors hover:bg-soft">
+                <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[10px] border border-ctrl-border bg-card px-3 py-1.5 text-xs font-bold text-ink transition-colors hover:bg-soft">
                   <Camera className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Ganti foto</span>
                   <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleAvatarUpload} className="sr-only" />
                 </label>
                 {Boolean(user.avatar_url) && (
-                  <button type="button" disabled={savingAvatar} onClick={() => void handleResetAvatar()} className="inline-flex min-h-[34px] items-center gap-1 rounded-[10px] border border-line bg-field px-2 py-1 text-[12px] font-bold text-muted hover:bg-soft hover:text-ink">
+                  <button type="button" disabled={savingAvatar} onClick={() => void handleResetAvatar()} className="inline-flex min-h-[36px] items-center gap-1 rounded-[10px] border border-line bg-field px-2.5 py-1.5 text-xs font-bold text-muted hover:bg-soft hover:text-ink">
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Maskot</span>
                   </button>
@@ -226,19 +324,57 @@ export function ProfilKaryawanPage({
               {avatarMsg && <p className="text-center text-[11px] font-semibold text-okt">{avatarMsg}</p>}
               {avatarError && <p role="alert" className="text-center text-[11px] font-semibold text-nt">{avatarError}</p>}
             </div>
-            <div className="min-w-0">
-              <h2 className="truncate text-base font-extrabold text-ink">
+            <div className="min-w-0 flex-1 self-center pb-5 sm:pb-0">
+              <h2 className="text-[22px] font-extrabold leading-tight text-ink sm:truncate sm:text-xl">
                 {user.full_name}
               </h2>
-              <p className="truncate text-sm text-muted">
-                {user.jabatan || "Staf Operasional"}
+              <p className="mt-1 text-[15px] font-semibold leading-snug text-muted sm:truncate sm:text-sm">
+                {user.role === "direktur" ? "Direktur" : user.jabatan || "Staf Operasional"}
               </p>
             </div>
           </div>
 
-          <StatusPill tone={hasBankDetails ? "success" : "warning"}>
-            {hasBankDetails ? "Rekening lengkap" : "Rekening belum lengkap"}
-          </StatusPill>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setAvailabilityStatus(user.availability_status || "bekerja");
+                setStatusStartTime(user.status_start_time || "08:00");
+                setStatusEndTime(user.status_end_time || "17:00");
+                setStatusDays(user.status_days ? String(user.status_days) : "1");
+                setStatusNote(user.status_note || "");
+                setStatusModalOpen(true);
+              }}
+              title="Klik untuk mengatur status aktivitas"
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-ctrl-border bg-field px-3.5 py-1.5 text-xs font-bold text-ink transition-colors hover:border-pr hover:bg-soft"
+            >
+              <span
+                aria-hidden="true"
+                className={`h-2.5 w-2.5 rounded-full ${
+                  savedStatusMeta.tone === "success"
+                    ? "bg-okt"
+                    : savedStatusMeta.tone === "info"
+                      ? "bg-[#3b82f6]"
+                      : savedStatusMeta.tone === "danger"
+                        ? "bg-nt"
+                        : savedStatusMeta.tone === "warning"
+                          ? "bg-pending"
+                          : "bg-muted"
+                }`}
+              />
+              <span>
+                {savedStatusMeta.label}
+                {savedStatusMeta.mode === "time" && user.status_start_time && user.status_end_time
+                  ? ` · ${user.status_start_time}-${user.status_end_time}`
+                  : savedStatusMeta.mode === "days" && user.status_days
+                    ? ` · ${user.status_days} hari`
+                    : ""}
+              </span>
+            </button>
+            <StatusPill tone={hasBankDetails ? "success" : "warning"}>
+              {hasBankDetails ? "Rekening lengkap" : "Rekening belum lengkap"}
+            </StatusPill>
+          </div>
         </div>
 
         <dl className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
@@ -254,6 +390,137 @@ export function ProfilKaryawanPage({
           </div>
         </dl>
       </section>
+
+      {statusSuccess && (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-[14px] border border-okt/20 bg-ok px-4 py-3 text-sm font-semibold text-okt"
+        >
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{statusSuccess}</span>
+        </div>
+      )}
+
+      {/* Modal Pop-up Status Aktivitas (gaya GitHub, terbuka saat tombol status di dekat profil diklik) */}
+      <AppModal
+        open={statusModalOpen}
+        onClose={() => setStatusModalOpen(false)}
+        title="Status Aktivitas Saat Ini"
+        subtitle="Perbarui status agar rekan kerja dan Direktur mengetahui ketersediaan Anda."
+        maxWidthClass="max-w-[520px]"
+      >
+        <form noValidate onSubmit={handleSaveStatus} className="space-y-4">
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Pilih status aktivitas">
+            {AVAILABILITY_OPTIONS.map((opt) => {
+              const active = availabilityStatus === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => {
+                    setAvailabilityStatus(opt.value);
+                    setStatusSuccess(null);
+                  }}
+                  className={`min-h-[44px] rounded-[12px] border px-4 py-2 text-xs font-bold transition-colors ${
+                    active
+                      ? "border-pr bg-pr text-ink"
+                      : "border-ctrl-border bg-field text-ink hover:bg-soft"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {activeStatusMeta.mode === "time" ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="status-start-time" className="block text-xs font-bold text-ink">
+                  Jam Mulai (WIB) *
+                </label>
+                <input
+                  id="status-start-time"
+                  type="time"
+                  required
+                  value={statusStartTime}
+                  onChange={(e) => setStatusStartTime(e.target.value)}
+                  className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3.5 py-2 text-sm text-ink focus:border-pr focus:outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor="status-end-time" className="block text-xs font-bold text-ink">
+                  Jam Selesai (WIB) *
+                </label>
+                <input
+                  id="status-end-time"
+                  type="time"
+                  required
+                  value={statusEndTime}
+                  onChange={(e) => setStatusEndTime(e.target.value)}
+                  className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3.5 py-2 text-sm text-ink focus:border-pr focus:outline-none"
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="max-w-xs">
+              <label htmlFor="status-days" className="block text-xs font-bold text-ink">
+                Berapa Hari ({activeStatusMeta.label}) *
+              </label>
+              <input
+                id="status-days"
+                type="number"
+                min={1}
+                max={30}
+                required
+                value={statusDays}
+                onChange={(e) => setStatusDays(e.target.value)}
+                className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3.5 py-2 text-sm text-ink focus:border-pr focus:outline-none"
+              />
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="status-note" className="block text-xs font-bold text-ink">
+              Keterangan singkat (opsional)
+            </label>
+            <input
+              id="status-note"
+              type="text"
+              value={statusNote}
+              onChange={(e) => setStatusNote(e.target.value)}
+              placeholder="Contoh: Sedang di klien Gubeng atau istirahat siang"
+              className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3.5 py-2 text-sm text-ink focus:border-pr focus:outline-none"
+            />
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setStatusModalOpen(false)}
+              className="min-h-[44px] rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={savingStatus}
+              className="inline-flex min-h-[44px] items-center justify-center rounded-[12px] bg-pr px-5 py-2 text-xs font-bold text-ink transition-colors hover:bg-pr-hover disabled:opacity-50"
+            >
+              {savingStatus ? "Menyimpan..." : "Simpan status aktivitas"}
+            </button>
+          </div>
+        </form>
+      </AppModal>
+      <PanicAlertModal
+        open={Boolean(panicAlert)}
+        onClose={() => setPanicAlert(null)}
+        title={panicAlert?.title || "Perhatian"}
+        message={panicAlert?.message || ""}
+        primaryLabel="Perbaiki input"
+      />
 
       {/* Bank & Password Form */}
       <form

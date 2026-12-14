@@ -1,6 +1,53 @@
 import type { ReactNode } from "react";
 import { AlertCircle, RefreshCw } from "lucide-react";
 
+export function SleepingFoxEmpty({
+  title,
+  description,
+  action,
+  compact = false,
+  className = "",
+}: {
+  title: string;
+  description?: string;
+  action?: ReactNode;
+  compact?: boolean;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`flex flex-col items-center justify-center text-center ${
+        compact ? "gap-1.5 px-3 py-5" : "gap-2 px-5 py-8"
+      } ${className}`.trim()}
+    >
+      <img
+        src="/brand/maskot-tidur-empty-state.png?v=3"
+        alt=""
+        width={760}
+        height={732}
+        className={`h-auto object-contain ${compact ? "w-[104px]" : "w-[144px]"}`}
+      />
+      <p
+        className={`font-extrabold text-ink ${
+          compact ? "text-[14px]" : "text-[17px]"
+        }`}
+      >
+        {title}
+      </p>
+      {description && (
+        <p
+          className={`max-w-[360px] text-muted ${
+            compact ? "text-xs" : "text-sm"
+          }`}
+        >
+          {description}
+        </p>
+      )}
+      {action && <div className="mt-2">{action}</div>}
+    </div>
+  );
+}
+
 export function LoadingCardSkeleton({
   rows = 3,
   label = "Memuat data...",
@@ -32,26 +79,31 @@ export function LoadingCardSkeleton({
 }
 
 export function EmptyStateCard({
-  icon,
+  icon: _icon,
   title,
   description,
   action,
   className = "",
 }: {
-  icon: ReactNode;
+  icon?: ReactNode;
   title: string;
   description: string;
   action?: ReactNode;
   className?: string;
 }) {
+  void _icon;
   return (
     <div
-      className={`flex flex-col items-center justify-center rounded-[18px] border border-line bg-card px-5 py-10 text-center ${className}`.trim()}
+      className={`flex flex-col items-center justify-center rounded-[18px] border border-line bg-card px-5 py-9 text-center ${className}`.trim()}
     >
-      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-[14px] bg-soft text-ink">
-        {icon}
-      </div>
-      <h3 className="text-base font-bold text-ink">{title}</h3>
+      <img
+        src="/brand/maskot-tidur-empty-state.png?v=3"
+        alt=""
+        width={760}
+        height={732}
+        className="mb-2 h-auto w-[146px] object-contain"
+      />
+      <h3 className="text-[17px] font-extrabold text-ink">{title}</h3>
       <p className="mt-1 max-w-md text-sm text-muted">{description}</p>
       {action && <div className="mt-4">{action}</div>}
     </div>

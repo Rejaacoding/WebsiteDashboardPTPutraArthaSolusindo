@@ -10,6 +10,7 @@ import {
 import { PageHeader } from "../../components/ui/PageHeader";
 import {
   EmptyStateCard,
+  SleepingFoxEmpty,
   ErrorAlert,
   LoadingCardSkeleton,
 } from "../../components/ui/StateBlocks";
@@ -476,9 +477,7 @@ export function RingkasanDirekturPage() {
             </div>
 
             {summary.technicians.length === 0 ? (
-              <div className="px-5 py-8 text-center text-[15px] font-semibold text-muted">
-                Belum ada data jadwal teknisi.
-              </div>
+              <SleepingFoxEmpty title="Belum ada data jadwal teknisi" />
             ) : (
               <>
                 <div className="hidden overflow-x-auto sm:block">

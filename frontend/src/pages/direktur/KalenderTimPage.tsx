@@ -16,6 +16,7 @@ import { AppModal } from "../../components/ui/AppModal";
 import { PageHeader } from "../../components/ui/PageHeader";
 import {
   EmptyStateCard,
+  SleepingFoxEmpty,
   ErrorAlert,
   LoadingCardSkeleton,
 } from "../../components/ui/StateBlocks";
@@ -642,9 +643,7 @@ export function KalenderTimPage() {
                 </div>
 
                 {bars.length === 0 ? (
-                  <p className="mt-3 rounded-[12px] bg-field px-3 py-2.5 text-xs text-muted">
-                    Tidak ada jadwal pada rentang 2 pekan ini.
-                  </p>
+                  <SleepingFoxEmpty compact title="Tidak ada jadwal pada rentang 2 pekan ini" />
                 ) : (
                   <div className="mt-3 space-y-2">
                     {bars.map((bar) => {

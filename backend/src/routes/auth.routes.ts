@@ -194,7 +194,7 @@ router.post("/login", loginRateLimiter, async (req: Request, res: Response) => {
 router.get("/me", authenticateToken, async (req: AuthRequest, res: Response) => {
   const { data: profile, error } = await supabase
     .from("profiles")
-    .select("id, email, full_name, role, jabatan, bank_name, bank_account_number, bank_account_holder")
+    .select("id, email, full_name, role, jabatan, bank_name, bank_account_number, bank_account_holder, availability_status, status_start_time, status_end_time, status_days, status_note, status_updated_at")
     .eq("id", req.user!.id)
     .maybeSingle();
 
@@ -259,6 +259,18 @@ router.patch("/profile", authenticateToken, async (req: AuthRequest, res: Respon
   const newPassword =
     typeof req.body?.new_password === "string" ? req.body.new_password.trim() : "";
 
+  const availabilityStatus =
+    typeof req.body?.availability_status === "string"
+      ? req.body.availability_status.trim().toLowerCase()
+      : undefined;
+  const statusStartTime =
+    typeof req.body?.status_start_time === "string" ? req.body.status_start_time.trim() : undefined;
+  const statusEndTime =
+    typeof req.body?.status_end_time === "string" ? req.body.status_end_time.trim() : undefined;
+  const statusDaysRaw = req.body?.status_days;
+  const statusNote =
+    typeof req.body?.status_note === "string" ? req.body.status_note.trim() : undefined;
+
   if (bankAccountNumber && !/^[0-9\s-]{5,30}$/.test(bankAccountNumber)) {
     res.status(400).json({ message: "Nomor rekening harus berupa angka sepanjang 5 sampai 30 digit." });
     return;
@@ -269,10 +281,47 @@ router.patch("/profile", authenticateToken, async (req: AuthRequest, res: Respon
     return;
   }
 
-  const updates: Record<string, string | null> = {};
+  const updates: Record<string, string | number | null> = {};
   if (bankName !== undefined) updates.bank_name = bankName || null;
   if (bankAccountNumber !== undefined) updates.bank_account_number = bankAccountNumber || null;
   if (bankAccountHolder !== undefined) updates.bank_account_holder = bankAccountHolder || null;
+
+  if (availabilityStatus !== undefined) {
+    const allowedStatuses = ["bekerja", "beristirahat", "libur", "sakit", "izin"];
+    if (!allowedStatuses.includes(availabilityStatus)) {
+      res.status(400).json({ message: "Status aktivitas tidak valid." });
+      return;
+    }
+
+    const timeRegex = /^([01]\d|2[0-3]):[0-5]\d$/;
+    if (availabilityStatus === "bekerja" || availabilityStatus === "beristirahat") {
+      if (!statusStartTime || !statusEndTime || !timeRegex.test(statusStartTime) || !timeRegex.test(statusEndTime)) {
+        res.status(400).json({
+          message: `Status ${availabilityStatus} wajib mengisi jam mulai dan jam selesai (format HH:MM).`,
+        });
+        return;
+      }
+      updates.availability_status = availabilityStatus;
+      updates.status_start_time = statusStartTime;
+      updates.status_end_time = statusEndTime;
+      updates.status_days = null;
+    } else {
+      const parsedDays = Number(statusDaysRaw);
+      if (!Number.isInteger(parsedDays) || parsedDays < 1 || parsedDays > 30) {
+        res.status(400).json({
+          message: `Status ${availabilityStatus} wajib mengisi jumlah hari antara 1 sampai 30 hari.`,
+        });
+        return;
+      }
+      updates.availability_status = availabilityStatus;
+      updates.status_start_time = null;
+      updates.status_end_time = null;
+      updates.status_days = parsedDays;
+    }
+
+    updates.status_note = statusNote || null;
+    updates.status_updated_at = new Date().toISOString();
+  }
 
   if (newPassword) {
     updates.password_hash = await bcrypt.hash(newPassword, 12);
@@ -287,7 +336,7 @@ router.patch("/profile", authenticateToken, async (req: AuthRequest, res: Respon
     .from("profiles")
     .update(updates)
     .eq("id", req.user!.id)
-    .select("id, email, full_name, role, jabatan, bank_name, bank_account_number, bank_account_holder")
+    .select("id, email, full_name, role, jabatan, bank_name, bank_account_number, bank_account_holder, availability_status, status_start_time, status_end_time, status_days, status_note, status_updated_at")
     .single();
 
   if (error || !updated) {
@@ -296,9 +345,12 @@ router.patch("/profile", authenticateToken, async (req: AuthRequest, res: Respon
   }
 
   res.json({
-    message: newPassword
-      ? "Profil rekening dan kata sandi berhasil diperbarui."
-      : "Data rekening pencairan berhasil disimpan.",
+    message:
+      availabilityStatus !== undefined
+        ? "Status aktivitas berhasil diperbarui."
+        : newPassword
+          ? "Profil rekening dan kata sandi berhasil diperbarui."
+          : "Data rekening pencairan berhasil disimpan.",
     user: { ...updated, avatar_url: await getAvatarSignedUrl(updated.id) },
   });
 });

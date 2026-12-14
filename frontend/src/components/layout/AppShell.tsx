@@ -31,6 +31,7 @@ import {
   X,
 } from "lucide-react";
 import { UserAvatar } from "../ui/UserAvatar";
+import { InviteNotificationBanner, type InvitePopupData } from "../ui/InviteNotificationBanner";
 import { setSyncedAvatar } from "../../lib/avatar";
 import { apiRequest } from "../../lib/api";
 import type {
@@ -159,7 +160,7 @@ export function AppShell({
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
-  const [invitePopup, setInvitePopup] = useState<{ id: string; title: string; subtitle: string; to: string } | null>(null);
+  const [invitePopup, setInvitePopup] = useState<InvitePopupData | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifLoading, setNotifLoading] = useState(false);
   const [notifError, setNotifError] = useState(false);
@@ -261,57 +262,90 @@ export function AppShell({
     setNotifError(false);
 
     try {
+      let summary: ReturnType<typeof buildKaryawanNotifications>;
+
       if (user.role === "karyawan") {
         const [schRes, clmRes] = await Promise.all([
           apiRequest<{ data: WorkScheduleItem[] }>("/api/schedules"),
           apiRequest<{ data: ExpenseClaimItem[] }>("/api/claims"),
         ]);
-        const summary = buildKaryawanNotifications(
+        summary = buildKaryawanNotifications(
           schRes.data || [],
           clmRes.data || [],
           user.id
         );
-        setNotifSummary(summary);
-
-        const inviteItem = summary.items.find((it) => it.id.startsWith("sch-inv-"));
-        if (inviteItem) {
-          const seenKey = `pas_seen_invites_${user.id}`;
-          let seenIds: string[] = [];
-          try {
-            const raw = localStorage.getItem(seenKey);
-            if (raw) seenIds = JSON.parse(raw) as string[];
-          } catch {
-            seenIds = [];
-          }
-          if (!seenIds.includes(inviteItem.id)) {
-            setInvitePopup({
-              id: inviteItem.id,
-              title: inviteItem.title,
-              subtitle: inviteItem.subtitle,
-              to: inviteItem.to,
-            });
-          }
-        }
       } else {
         const [schRes, clmRes, repRes] = await Promise.all([
           apiRequest<{ data: WorkScheduleItem[] }>("/api/schedules"),
           apiRequest<{ data: ExpenseClaimItem[] }>("/api/claims"),
           apiRequest<{ data: WorkReportItem[] }>("/api/reports"),
         ]);
-        setNotifSummary(
-          buildDirekturNotifications(
-            schRes.data || [],
-            clmRes.data || [],
-            repRes.data || []
-          )
+        summary = buildDirekturNotifications(
+          schRes.data || [],
+          clmRes.data || [],
+          repRes.data || []
         );
+      }
+
+      setNotifSummary(summary);
+
+      const seenKey = `pas_seen_popups_${user.id}`;
+      const legacyKey = `pas_seen_invites_${user.id}`;
+      const seenSet = new Set<string>();
+      try {
+        const rawNew = localStorage.getItem(seenKey);
+        const rawLegacy = localStorage.getItem(legacyKey);
+        if (rawNew) (JSON.parse(rawNew) as string[]).forEach((id) => seenSet.add(id));
+        if (rawLegacy) (JSON.parse(rawLegacy) as string[]).forEach((id) => seenSet.add(id));
+      } catch {
+        // Abaikan error storage pada mode privat
+      }
+
+      const candidate =
+        (user.role === "karyawan"
+          ? summary.items.find((it) => it.id.startsWith("sch-inv-") && !seenSet.has(it.id))
+          : undefined) ||
+        summary.items.find((it) => it.actionable && !seenSet.has(it.id));
+
+      if (candidate) {
+        const isInvite = candidate.id.startsWith("sch-inv-");
+        const isClaim = candidate.id.includes("clm") || candidate.to.includes("klaim");
+        const isReport = candidate.id.includes("rep") || candidate.to.includes("laporan");
+
+        const badge = isInvite
+          ? "Ajakan jadwal kerja"
+          : user.role === "direktur"
+            ? isClaim
+              ? "Pengajuan klaim masuk"
+              : isReport
+                ? "Work report masuk"
+                : "Persetujuan jadwal"
+            : isClaim
+              ? "Pembaruan klaim"
+              : "Pembaruan jadwal";
+
+        const actionLabel = isInvite
+          ? "Lihat jadwal"
+          : user.role === "direktur"
+            ? "Tinjau sekarang"
+            : "Lihat detail";
+
+        setInvitePopup({
+          id: candidate.id,
+          title: candidate.title,
+          subtitle: candidate.subtitle,
+          to: candidate.to,
+          badge,
+          actionLabel,
+          kind: isInvite ? "invite" : "general",
+        });
       }
     } catch {
       setNotifError(true);
     } finally {
       setNotifLoading(false);
     }
-  }, [user.role]);
+  }, [user.id, user.role]);
 
   useEffect(() => {
     void fetchNotifications();
@@ -347,22 +381,27 @@ export function AppShell({
     setReadNotifIds(new Set(notifSummary.items.map((item) => item.id)));
   }, [notifSummary.items]);
 
-  function dismissInvitePopup(markSeen = true) {
-    if (markSeen && invitePopup) {
-      const seenKey = `pas_seen_invites_${user.id}`;
-      try {
-        const raw = localStorage.getItem(seenKey);
-        const list: string[] = raw ? (JSON.parse(raw) as string[]) : [];
-        if (!list.includes(invitePopup.id)) {
-          list.push(invitePopup.id);
-          localStorage.setItem(seenKey, JSON.stringify(list.slice(-50)));
+  const dismissInvitePopup = useCallback(
+    (markSeen = true) => {
+      setInvitePopup((current) => {
+        if (markSeen && current) {
+          const seenKey = `pas_seen_popups_${user.id}`;
+          try {
+            const raw = localStorage.getItem(seenKey);
+            const list: string[] = raw ? (JSON.parse(raw) as string[]) : [];
+            if (!list.includes(current.id)) {
+              list.push(current.id);
+              localStorage.setItem(seenKey, JSON.stringify(list.slice(-50)));
+            }
+          } catch {
+            // Abaikan error storage pada mode privat
+          }
         }
-      } catch {
-        // Abaikan error storage pada mode privat
-      }
-    }
-    setInvitePopup(null);
-  }
+        return null;
+      });
+    },
+    [user.id]
+  );
   const showLabels = mobileOpen || !collapsed;
   useEffect(() => {
     if (user.avatar_url !== undefined) {
@@ -379,7 +418,7 @@ export function AppShell({
         <aside
           id="app-sidebar"
           aria-label="Navigasi samping"
-          className={`hidden shrink-0 flex-col border-r border-line transition-[width] duration-[250ms] lg:sticky lg:top-0 lg:z-40 lg:flex lg:h-screen ${
+          className={`hidden shrink-0 flex-col border-r border-line transition-[width] duration-[250ms] lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:flex lg:h-screen ${
             collapsed ? "lg:w-[84px]" : "lg:w-[240px]"
           }`}
           style={{
@@ -411,7 +450,7 @@ export function AppShell({
               ))}
             </div>
 
-            <div className="relative z-10 flex flex-1 flex-col overflow-y-auto overflow-x-hidden px-[14px] py-[22px]">
+            <div className="relative z-10 flex flex-1 flex-col overflow-y-auto overflow-x-clip px-[14px] py-[22px]">
               <div
                 className={`mb-6 flex items-center ${
                   showLabels ? "justify-between gap-2.5" : "justify-center"
@@ -513,13 +552,32 @@ export function AppShell({
                   />
                   {showLabels && (
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[15px] font-extrabold text-ink">
+                      <p className="truncate text-[16px] font-extrabold text-ink">
                         {user.full_name}
                       </p>
                       <p className="truncate text-[13px] text-muted">
                         {user.role === "direktur"
                           ? "Direktur"
                           : user.jabatan || "Karyawan"}
+                      </p>
+                      <p className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] font-bold text-ink/80">
+                        <span
+                          aria-hidden="true"
+                          className={`h-2 w-2 shrink-0 rounded-full ${
+                            user.availability_status === "beristirahat"
+                              ? "bg-[#3b82f6]"
+                              : user.availability_status === "sakit"
+                                ? "bg-nt"
+                                : user.availability_status === "izin"
+                                  ? "bg-pending"
+                                  : user.availability_status === "libur"
+                                    ? "bg-muted"
+                                    : "bg-okt"
+                          }`}
+                        />
+                        <span className="truncate capitalize">
+                          {user.availability_status || "bekerja"}
+                        </span>
                       </p>
                     </div>
                   )}
@@ -564,7 +622,7 @@ export function AppShell({
           </button>
         </aside>
 
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className={`flex min-w-0 flex-1 flex-col transition-[padding] duration-[250ms] ${collapsed ? "lg:pl-[84px]" : "lg:pl-[240px]"}`}>
           <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-card px-4 py-3 lg:px-[28px] lg:py-[12px]">
             <div className="flex min-w-0 items-center gap-2.5">
               <Link
@@ -763,7 +821,7 @@ export function AppShell({
                         size="md"
                       />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[15px] font-extrabold text-ink">
+                        <p className="truncate text-[16px] font-extrabold text-ink">
                           {user.full_name}
                         </p>
                         <p className="truncate text-[12px] text-muted">
@@ -869,53 +927,11 @@ export function AppShell({
             </div>
           </>
         )}
-                {user.role === "karyawan" && invitePopup && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="pas-pop fixed bottom-[92px] left-3 right-3 z-50 rounded-[18px] border border-pr/45 bg-white p-4 shadow-[0_18px_40px_rgba(60,25,0,0.22)] sm:left-auto sm:right-6 sm:w-[360px] lg:bottom-6"
-          >
-            <div className="flex items-start gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-soft text-pr-text">
-                <Users className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-extrabold uppercase tracking-[0.06em] text-pr-text">
-                  Ajakan jadwal kerja
-                </p>
-                <p className="mt-0.5 text-[14px] font-extrabold leading-snug text-ink">
-                  {invitePopup.title}
-                </p>
-                <p className="mt-1 text-[12px] leading-relaxed text-muted">
-                  {invitePopup.subtitle}
-                </p>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <Link
-                    to={invitePopup.to}
-                    onClick={() => dismissInvitePopup(true)}
-                    className="inline-flex min-h-[38px] items-center rounded-[10px] bg-pr px-3 py-1.5 text-[12px] font-bold text-ink hover:bg-pr-hover"
-                  >
-                    Lihat jadwal
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => dismissInvitePopup(true)}
-                    className="inline-flex min-h-[38px] items-center rounded-[10px] border border-ctrl-border bg-field px-3 py-1.5 text-[12px] font-bold text-ink hover:bg-soft"
-                  >
-                    Tutup
-                  </button>
-                </div>
-              </div>
-              <button
-                type="button"
-                aria-label="Tutup notifikasi ajakan"
-                onClick={() => dismissInvitePopup(true)}
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] text-muted hover:bg-soft hover:text-ink"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
+                {invitePopup && (
+          <InviteNotificationBanner
+            invite={invitePopup}
+            onDismiss={dismissInvitePopup}
+          />
         )}
         {/* Mobile Bottom Navigation: Minimal Clean */}
         <nav

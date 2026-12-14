@@ -24,6 +24,7 @@ import {
   Lock,
 } from "lucide-react";
 import { AppModal } from "../../components/ui/AppModal";
+import { PanicAlertModal } from "../../components/ui/PanicAlertModal";
 import { MascotSprite } from "../../components/ui/MascotSprite";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { PrivateThumbnailGrid } from "../../components/ui/PrivateThumbnailGrid";
@@ -151,6 +152,7 @@ export function LaporanKerjaPage() {
 
   // Success popup modal
   const [submittedTitle, setSubmittedTitle] = useState<string | null>(null);
+  const [lockedAlert, setLockedAlert] = useState<WorkScheduleItem | null>(null);
 
   const applyDraftToForm = useCallback(
     (scheduleId: string, existingReports: WorkReportItem[]) => {
@@ -387,7 +389,6 @@ export function LaporanKerjaPage() {
       ),
     [reports]
   );
-
   const eligibleW5Schedules = useMemo(
     () => completedSchedules.filter((s) => !submittedScheduleIds.has(s.id)),
     [completedSchedules, submittedScheduleIds]
@@ -589,11 +590,11 @@ export function LaporanKerjaPage() {
                       <>
                         <button
                           type="button"
-                          disabled
-                          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[12px] border border-ctrl-border bg-soft/70 px-4 py-2 text-xs font-bold text-muted opacity-80 sm:w-auto"
+                          onClick={() => setLockedAlert(item)}
+                          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[12px] border border-ctrl-border bg-soft/70 px-4 py-2 text-xs font-bold text-muted transition-colors hover:border-pr hover:bg-soft hover:text-ink sm:w-auto"
                         >
                           <Lock className="h-4 w-4" aria-hidden="true" />
-                          <span>Terkunci hingga waktu selesai</span>
+                          <span>Work Report dikunci</span>
                         </button>
                         <p className="text-[12px] font-medium text-muted">
                           Terbuka otomatis pada{" "}
@@ -649,12 +650,26 @@ export function LaporanKerjaPage() {
           </div>
         ) : eligibleW5Schedules.length === 0 ? (
           <div className="mt-4">
-            <EmptyStateCard
-              icon={<FileText className="h-6 w-6" aria-hidden="true" />}
-              title="Formulir Work Report belum terbuka"
-              description="Tandai minimal satu jadwal sebagai selesai pada bagian 1 di atas untuk mulai mengisi Work Report."
-              className="border-dashed bg-field py-7"
-            />
+            <div
+              role="status"
+              className="flex flex-col items-center justify-center rounded-[14px] border border-dashed border-line bg-field px-5 py-8 text-center"
+            >
+              <img
+                src="/brand/maskotpanik-v2.png"
+                alt="Ilustrasi tidak bisa mengisi Work Report"
+                width={128}
+                height={128}
+                className="mx-auto h-auto w-[124px] object-contain"
+              />
+              <h3 className="mt-3 text-[16px] font-extrabold text-ink">
+                Tidak bisa mengisi Work Report
+              </h3>
+              <p className="mt-1 max-w-md text-[13px] leading-relaxed text-muted">
+                {approvedSchedules.length > 0
+                  ? "Jadwal kerja Anda masih berlangsung atau belum melewati waktu selesai rencana. Tandai pekerjaan selesai terlebih dahulu pada bagian 1 di atas setelah pekerjaan berakhir agar formulir Work Report terbuka."
+                  : "Belum ada jadwal kerja yang sudah ditandai selesai. Selesaikan jadwal kerja yang disetujui Direktur terlebih dahulu agar formulir Work Report terbuka."}
+              </p>
+            </div>
           </div>
         ) : (
           <form
@@ -1332,6 +1347,40 @@ export function LaporanKerjaPage() {
           </form>
         )}
       </AppModal>
+
+      {/* Modal Peringatan: Work Report masih dikunci */}
+      <PanicAlertModal
+        open={Boolean(lockedAlert)}
+        onClose={() => setLockedAlert(null)}
+        title="Tidak bisa mengisi Work Report"
+        message={
+          lockedAlert ? (
+            <>
+              Pekerjaan <strong className="text-ink">{lockedAlert.title}</strong>{" "}
+              masih berlangsung dan belum mencapai waktu selesai rencana, sehingga
+              formulir Work Report belum dapat diisi.
+            </>
+          ) : (
+            ""
+          )
+        }
+        detail={
+          lockedAlert ? (
+            <div className="space-y-1">
+              <p className="font-bold text-ink">{lockedAlert.client_location}</p>
+              <p className="text-muted">
+                Terbuka otomatis pada{" "}
+                <strong className="text-ink">
+                  {formatDateTimeWIB(lockedAlert.planned_end)}
+                </strong>
+                . Setelah terbuka, klik <strong>Tandai pekerjaan selesai</strong>{" "}
+                terlebih dahulu untuk membuka formulir Work Report.
+              </p>
+            </div>
+          ) : undefined
+        }
+        primaryLabel="Mengerti"
+      />
 
       {/* Success Modal: Work report berhasil dikirim */}
       <AppModal

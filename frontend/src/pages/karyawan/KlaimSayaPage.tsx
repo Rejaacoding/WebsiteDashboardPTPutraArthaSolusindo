@@ -1,3 +1,4 @@
+import { useCurrentUser } from "../../components/layout/AppShell";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -72,6 +73,11 @@ function formatShortDate(isoString: string): string {
 }
 
 export function KlaimSayaPage() {
+  const currentUser = useCurrentUser();
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const [disputeOpen, setDisputeOpen] = useState(false);
+  const [disputeReason, setDisputeReason] = useState("");
+  const [confirmFeedback, setConfirmFeedback] = useState<string | null>(null);
   const navigate = useNavigate();
   const [claims, setClaims] = useState<ExpenseClaimItem[]>([]);
   const [statusFilter, setStatusFilter] = useState<"all" | ClaimStatus>("all");
@@ -166,6 +172,40 @@ export function KlaimSayaPage() {
     }
   }
 
+  async function handleConfirmDecision(
+    claimId: string,
+    decision: "confirmed" | "disputed"
+  ) {
+    if (decision === "disputed" && disputeReason.trim().length < 5) {
+      setConfirmFeedback("Isi alasan sanggahan minimal 5 karakter.");
+      return;
+    }
+    setConfirmBusy(true);
+    setConfirmFeedback(null);
+    try {
+      const res = await apiRequest<{ message: string }>(
+        `/api/claims/${claimId}/confirm`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            decision,
+            dispute_reason: decision === "disputed" ? disputeReason.trim() : undefined,
+          }),
+        }
+      );
+      setDisputeOpen(false);
+      setDisputeReason("");
+      setConfirmFeedback(res.message);
+      window.dispatchEvent(new Event("pas:data-updated"));
+      await fetchClaims();
+    } catch (err) {
+      setConfirmFeedback(
+        err instanceof Error ? err.message : "Gagal menyimpan konfirmasi klaim."
+      );
+    } finally {
+      setConfirmBusy(false);
+    }
+  }
   return (
     <div className="space-y-4 pb-8">
       <PageHeader
@@ -491,6 +531,101 @@ export function KlaimSayaPage() {
                     </div>
                   )}
 
+                  {selectedClaim.anomaly_flag === "single_recipient_on_team_schedule" && (
+                    <div className="rounded-[14px] border border-[#6a3800]/20 bg-warn px-3.5 py-2.5 text-xs font-semibold text-wat">
+                      <strong>Perhatian:</strong> Diklaim penuh oleh 1 orang pada jadwal kerja tim. Pastikan rincian pemilik biaya di bawah sudah sesuai.
+                    </div>
+                  )}
+
+                  {selectedClaim.confirmations && selectedClaim.confirmations.length > 0 && (
+                    <div className="space-y-3 rounded-[14px] border border-line bg-field p-3.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-extrabold text-ink">
+                          Konfirmasi rekan tim ({selectedClaim.confirmations.length})
+                        </span>
+                        {selectedClaim.team_confirmation_deadline && selectedClaim.status === "pending" && (
+                          <span className="text-[11px] text-muted">
+                            Batas sanggah: {formatDateTimeWIB(selectedClaim.team_confirmation_deadline)}
+                          </span>
+                        )}
+                      </div>
+
+                      <ul className="space-y-1.5">
+                        {selectedClaim.confirmations.map((conf) => (
+                          <li key={conf.id} className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold text-ink">
+                              {conf.profile?.full_name || "Rekan tim"}
+                              {conf.dispute_reason ? ` · "${conf.dispute_reason}"` : ""}
+                            </span>
+                            <StatusPill
+                              tone={
+                                conf.status === "confirmed"
+                                  ? "success"
+                                  : conf.status === "disputed"
+                                    ? "danger"
+                                    : "warning"
+                              }
+                            >
+                              {conf.status === "confirmed"
+                                ? "Sesuai"
+                                : conf.status === "disputed"
+                                  ? "Disanggah"
+                                  : "Menunggu"}
+                            </StatusPill>
+                          </li>
+                        ))}
+                      </ul>
+
+                      {selectedClaim.status === "pending" &&
+                        selectedClaim.confirmations.some((c) => c.profile_id === currentUser.id) && (
+                          <div className="space-y-2 border-t border-line pt-2.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={confirmBusy}
+                                onClick={() => void handleConfirmDecision(selectedClaim.id, "confirmed")}
+                                className="inline-flex min-h-[40px] items-center rounded-[10px] bg-ok-btn px-3.5 py-1.5 text-xs font-bold text-white hover:bg-ok-btn-hover disabled:opacity-50"
+                              >
+                                Sesuai
+                              </button>
+                              <button
+                                type="button"
+                                disabled={confirmBusy}
+                                onClick={() => setDisputeOpen((prev) => !prev)}
+                                className="inline-flex min-h-[40px] items-center rounded-[10px] border border-nt/30 bg-err px-3.5 py-1.5 text-xs font-bold text-nt hover:bg-err/80 disabled:opacity-50"
+                              >
+                                Sanggah
+                              </button>
+                            </div>
+
+                            {disputeOpen && (
+                              <div className="space-y-2">
+                                <textarea
+                                  rows={2}
+                                  value={disputeReason}
+                                  onChange={(e) => setDisputeReason(e.target.value)}
+                                  placeholder="Jelaskan item mana yang dibayarkan oleh rekan lain atau tidak sesuai..."
+                                  className="w-full rounded-[10px] border border-ctrl-border bg-card p-2.5 text-xs text-ink"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={confirmBusy}
+                                  onClick={() => void handleConfirmDecision(selectedClaim.id, "disputed")}
+                                  className="inline-flex min-h-[40px] items-center rounded-[10px] bg-nt px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                                >
+                                  {confirmBusy ? "Mengirim..." : "Kirim sanggahan"}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                      {confirmFeedback && (
+                        <p className="font-semibold text-ink">{confirmFeedback}</p>
+                      )}
+                    </div>
+                  )}
+
                   {/* Itemized Expense List */}
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between">
@@ -514,6 +649,11 @@ export function KlaimSayaPage() {
                                 <span className="text-[11px] font-medium text-muted">
                                   {item.expense_date}
                                 </span>
+                                {item.paid_by?.full_name && (
+                                  <StatusPill tone="info">
+                                    Dibayar: {item.paid_by.full_name}
+                                  </StatusPill>
+                                )}
                                 {!item.is_approved && (
                                   <StatusPill tone="danger">
                                     Tidak disetujui

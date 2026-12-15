@@ -191,6 +191,105 @@ router.post("/login", loginRateLimiter, async (req: Request, res: Response) => {
  *       200:
  *         description: Profil pengguna aktif
  */
+/**
+ * @openapi
+ * /api/auth/avatars:
+ *   get:
+ *     tags:
+ *       - Authentication
+ *     summary: Ambil peta Signed URL foto profil seluruh akun aktif untuk sinkronisasi avatar lintas halaman
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Peta URL foto profil berdasarkan user ID dan nama lengkap
+ */
+router.get("/avatars", authenticateToken, async (_req: AuthRequest, res: Response) => {
+  try {
+    const storageApi = (supabase as unknown as {
+      storage?: {
+        from: (bucket: string) => {
+          list: (
+            path: string,
+            options?: { limit?: number }
+          ) => Promise<{ data: Array<{ name: string }> | null; error: unknown }>;
+          createSignedUrls: (
+            paths: string[],
+            expiresIn: number
+          ) => Promise<{
+            data: Array<{ path: string | null; signedUrl: string; error?: string | null }> | null;
+            error: unknown;
+          }>;
+        };
+      };
+    }).storage;
+
+    if (!storageApi) {
+      res.json({ data: {}, by_name: {} });
+      return;
+    }
+
+    const { data: files, error: listError } = await storageApi
+      .from(AVATAR_BUCKET)
+      .list("avatars", { limit: 200 });
+
+    if (listError || !files || files.length === 0) {
+      res.json({ data: {}, by_name: {} });
+      return;
+    }
+
+    const avatarEntries = files
+      .filter((f) => typeof f.name === "string" && f.name.endsWith(".jpg"))
+      .map((f) => ({
+        userId: f.name.replace(/\.jpg$/i, ""),
+        path: `avatars/${f.name}`,
+      }));
+
+    if (avatarEntries.length === 0) {
+      res.json({ data: {}, by_name: {} });
+      return;
+    }
+
+    const { data: signedList, error: signError } = await storageApi
+      .from(AVATAR_BUCKET)
+      .createSignedUrls(
+        avatarEntries.map((e) => e.path),
+        60 * 60 * 24
+      );
+
+    if (signError || !signedList) {
+      res.json({ data: {}, by_name: {} });
+      return;
+    }
+
+    const byId: Record<string, string> = {};
+    signedList.forEach((item, idx) => {
+      const uid = avatarEntries[idx]?.userId;
+      if (uid && item?.signedUrl) {
+        byId[uid] = item.signedUrl;
+      }
+    });
+
+    const userIds = Object.keys(byId);
+    const byName: Record<string, string> = {};
+    if (userIds.length > 0) {
+      const { data: profiles } = await supabase
+        .from("profiles")
+        .select("id, full_name")
+        .in("id", userIds);
+
+      for (const prof of profiles || []) {
+        if (prof.id && prof.full_name && byId[prof.id]) {
+          byName[String(prof.full_name).trim().toLowerCase()] = byId[prof.id];
+        }
+      }
+    }
+
+    res.json({ data: byId, by_name: byName });
+  } catch {
+    res.json({ data: {}, by_name: {} });
+  }
+});
 router.get("/me", authenticateToken, async (req: AuthRequest, res: Response) => {
   const { data: profile, error } = await supabase
     .from("profiles")

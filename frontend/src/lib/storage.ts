@@ -118,13 +118,13 @@ export async function uploadPrivateAttachment(
   file: File,
   bucket: PrivateBucket,
   folder: PrivateFolder
-): Promise<{ path: string; signed_url: string | null }> {
+): Promise<{ path: string; signed_url: string | null; sha256?: string | null }> {
   if (file.size > 3 * 1024 * 1024) {
     throw new Error("Ukuran berkas melebihi batas maksimum 3 MB.");
   }
 
   const optimized = await optimizeImageDataUrl(file);
-  const res = await apiRequest<{ data: { path: string; signed_url: string | null } }>(
+  const res = await apiRequest<{ data: { path: string; signed_url: string | null; sha256?: string | null } }>(
     "/api/storage/upload",
     {
       method: "POST",

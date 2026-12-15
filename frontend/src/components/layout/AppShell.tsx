@@ -32,7 +32,7 @@ import {
 } from "lucide-react";
 import { UserAvatar } from "../ui/UserAvatar";
 import { InviteNotificationBanner, type InvitePopupData } from "../ui/InviteNotificationBanner";
-import { setSyncedAvatar } from "../../lib/avatar";
+import { fetchAllSyncedAvatars, setSyncedAvatar } from "../../lib/avatar";
 import { apiRequest } from "../../lib/api";
 import type {
   ExpenseClaimItem,
@@ -265,14 +265,16 @@ export function AppShell({
       let summary: ReturnType<typeof buildKaryawanNotifications>;
 
       if (user.role === "karyawan") {
-        const [schRes, clmRes] = await Promise.all([
+        const [schRes, clmRes, repRes] = await Promise.all([
           apiRequest<{ data: WorkScheduleItem[] }>("/api/schedules"),
           apiRequest<{ data: ExpenseClaimItem[] }>("/api/claims"),
+          apiRequest<{ data: WorkReportItem[] }>("/api/reports"),
         ]);
         summary = buildKaryawanNotifications(
           schRes.data || [],
           clmRes.data || [],
-          user.id
+          user.id,
+          repRes.data || []
         );
       } else {
         const [schRes, clmRes, repRes] = await Promise.all([
@@ -309,8 +311,9 @@ export function AppShell({
 
       if (candidate) {
         const isInvite = candidate.id.startsWith("sch-inv-");
-        const isClaim = candidate.id.includes("clm") || candidate.to.includes("klaim");
-        const isReport = candidate.id.includes("rep") || candidate.to.includes("laporan");
+        const isTransfer = candidate.id.includes("-trf-");
+        const isReport = candidate.id.includes("rep");
+        const isClaim = candidate.id.includes("clm");
 
         const badge = isInvite
           ? "Ajakan jadwal kerja"
@@ -320,9 +323,13 @@ export function AppShell({
               : isReport
                 ? "Work report masuk"
                 : "Persetujuan jadwal"
-            : isClaim
-              ? "Pembaruan klaim"
-              : "Pembaruan jadwal";
+            : isTransfer
+              ? "Dana klaim masuk"
+              : isReport
+                ? "Pembaruan work report"
+                : isClaim
+                  ? "Pembaruan klaim"
+                  : "Pembaruan jadwal";
 
         const actionLabel = isInvite
           ? "Lihat jadwal"
@@ -403,6 +410,9 @@ export function AppShell({
     [user.id]
   );
   const showLabels = mobileOpen || !collapsed;
+  useEffect(() => {
+    void fetchAllSyncedAvatars();
+  }, [user.id]);
   useEffect(() => {
     if (user.avatar_url !== undefined) {
       setSyncedAvatar(user.id, user.avatar_url ?? null);

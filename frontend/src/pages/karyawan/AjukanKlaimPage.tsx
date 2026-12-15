@@ -22,6 +22,8 @@ import { useCurrentUser } from "../../components/layout/AppShell";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { ErrorAlert, LoadingCardSkeleton } from "../../components/ui/StateBlocks";
 import { StatusPill } from "../../components/ui/StatusPill";
+import { PanicAlertModal } from "../../components/ui/PanicAlertModal";
+import { AppModal } from "../../components/ui/AppModal";
 import { apiRequest } from "../../lib/api";
 import { formatRupiah } from "../../lib/format";
 import {
@@ -56,6 +58,8 @@ interface DraftItem {
   amount: string;
   description: string;
   receipt_path: string | null;
+  paid_by_profile_id?: string;
+  receipt_hash?: string | null;
 }
 
 interface ItemFieldErrors {
@@ -71,13 +75,15 @@ function getTodayWibDateInput(): string {
   return wib.toISOString().slice(0, 10);
 }
 
-function createEmptyItem(): DraftItem {
+function createEmptyItem(defaultPaidBy = ""): DraftItem {
   return {
     category: ALLOWED_CATEGORIES[0],
     expense_date: getTodayWibDateInput(),
     amount: "",
     description: "",
     receipt_path: null,
+    paid_by_profile_id: defaultPaidBy,
+    receipt_hash: null,
   };
 }
 
@@ -211,12 +217,62 @@ export function AjukanKlaimPage() {
     [schedules, scheduleId]
   );
 
-  const hasSubmittedReportForSelectedSchedule = useMemo(() => {
-    if (!scheduleId) return false;
-    return reports.some(
-      (r) => r.schedule_id === scheduleId && r.status !== "draft"
-    );
+  const selectedScheduleReport = useMemo(() => {
+    if (!scheduleId) return null;
+    return reports.find((r) => r.schedule_id === scheduleId) ?? null;
   }, [reports, scheduleId]);
+
+  const isClaimLockedByReport = Boolean(
+    selectedSchedule && selectedScheduleReport?.status !== "reviewed"
+  );
+
+  const claimLockReason = useMemo(() => {
+    if (!selectedSchedule || !isClaimLockedByReport) return "";
+    if (!selectedScheduleReport || selectedScheduleReport.status === "draft") {
+      return `Pekerjaan "${selectedSchedule.title}" belum memiliki Work Report yang dikirim. Selesaikan pekerjaan dan kirim Work Report terlebih dahulu, lalu tunggu ACC Direktur sebelum mengajukan klaim biaya.`;
+    }
+    if (selectedScheduleReport.status === "submitted") {
+      return `Work Report untuk "${selectedSchedule.title}" sudah dikirim tetapi belum di-ACC (ditinjau) oleh Direktur. Pengajuan klaim akan terbuka otomatis setelah Direktur menyetujui Work Report tersebut.`;
+    }
+    return `Work Report untuk "${selectedSchedule.title}" berstatus Tidak Valid (melewati batas 2 jam). Hubungi Direktur terlebih dahulu untuk meninjau laporan sebelum mengajukan klaim.`;
+  }, [selectedSchedule, selectedScheduleReport, isClaimLockedByReport]);
+
+  const [claimLockModalOpen, setClaimLockModalOpen] = useState(false);
+  const [confirmSelfClaimOpen, setConfirmSelfClaimOpen] = useState(false);
+
+  const teamMembers = useMemo(() => {
+    if (!selectedSchedule) return [];
+    const map = new Map<string, { id: string; full_name: string; jabatan?: string | null }>();
+    map.set(user.id, { id: user.id, full_name: user.full_name, jabatan: user.jabatan });
+    for (const p of selectedSchedule.participants || []) {
+      if (p?.id && p?.full_name && !map.has(p.id)) {
+        map.set(p.id, { id: p.id, full_name: p.full_name, jabatan: p.jabatan });
+      }
+    }
+    for (const c of selectedScheduleReport?.contributors || []) {
+      if (c?.id && c?.full_name && !map.has(c.id)) {
+        map.set(c.id, { id: c.id, full_name: c.full_name, jabatan: c.jabatan });
+      }
+    }
+    return Array.from(map.values());
+  }, [selectedSchedule, selectedScheduleReport, user.id, user.full_name, user.jabatan]);
+
+  const recipientBreakdown = useMemo(() => {
+    if (!selectedSchedule || teamMembers.length <= 1) return [];
+    const memberMap = new Map(teamMembers.map((m) => [m.id, m.full_name]));
+    const totals = new Map<string, number>();
+    for (const it of items) {
+      const amt = Number(it.amount);
+      if (!Number.isFinite(amt) || amt <= 0) continue;
+      const pid = it.paid_by_profile_id || user.id;
+      totals.set(pid, (totals.get(pid) || 0) + Math.round(amt));
+    }
+    return Array.from(totals.entries()).map(([profileId, amount]) => ({
+      profileId,
+      name: memberMap.get(profileId) || user.full_name,
+      amount,
+    }));
+  }, [selectedSchedule, teamMembers, items, user.id, user.full_name]);
 
   function updateItem(index: number, patch: Partial<DraftItem>) {
     setItems((prev) =>
@@ -268,7 +324,7 @@ export function AjukanKlaimPage() {
         "receipts-and-reports",
         "receipts"
       );
-      updateItem(index, { receipt_path: uploaded.path });
+      updateItem(index, { receipt_path: uploaded.path, receipt_hash: uploaded.sha256 ?? null });
     } catch (err) {
       setReceiptErrors((prev) => ({
         ...prev,
@@ -296,21 +352,8 @@ export function AjukanKlaimPage() {
     }
   }
 
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    setShowErrors(true);
-    setErrorMessage(null);
-
-    const hasAnyItemError = itemValidationErrors.some(
-      (err) => Object.keys(err).length > 0
-    );
-    if (items.length === 0 || hasAnyItemError) {
-      setErrorMessage(
-        "Periksa kembali rincian item biaya yang ditandai merah sebelum mengirim."
-      );
-      return;
-    }
-
+  async function executeSubmit() {
+    setConfirmSelfClaimOpen(false);
     setSubmitting(true);
 
     const payload = {
@@ -321,6 +364,8 @@ export function AjukanKlaimPage() {
         amount: Math.round(Number(it.amount)),
         description: it.description.trim(),
         receipt_path: it.receipt_path,
+        paid_by_profile_id: scheduleId ? (it.paid_by_profile_id || user.id) : user.id,
+        receipt_hash: it.receipt_hash || null,
       })),
     };
 
@@ -345,6 +390,38 @@ export function AjukanKlaimPage() {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (isClaimLockedByReport) {
+      setClaimLockModalOpen(true);
+      return;
+    }
+    setShowErrors(true);
+    setErrorMessage(null);
+
+    const hasAnyItemError = itemValidationErrors.some(
+      (err) => Object.keys(err).length > 0
+    );
+    if (items.length === 0 || hasAnyItemError) {
+      setErrorMessage(
+        "Periksa kembali rincian item biaya yang ditandai merah sebelum mengirim."
+      );
+      return;
+    }
+
+    if (selectedSchedule && teamMembers.length > 1) {
+      const allSelf = items.every(
+        (it) => (it.paid_by_profile_id || user.id) === user.id
+      );
+      if (allSelf) {
+        setConfirmSelfClaimOpen(true);
+        return;
+      }
+    }
+
+    await executeSubmit();
   }
 
   const bankAccountDisplay = user.bank_account_number?.trim()
@@ -422,12 +499,21 @@ export function AjukanKlaimPage() {
                 htmlFor="claim-schedule"
                 className="block text-xs font-bold uppercase tracking-wide text-muted"
               >
-                Jadwal kerja terkait (opsional)
+                Jadwal kerja terkait
               </label>
               <select
                 id="claim-schedule"
                 value={scheduleId}
-                onChange={(e) => setScheduleId(e.target.value)}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setScheduleId(nextId);
+                  if (nextId) {
+                    const rep = reports.find((r) => r.schedule_id === nextId);
+                    if (!rep || rep.status !== "reviewed") {
+                      setClaimLockModalOpen(true);
+                    }
+                  }
+                }}
                 className="mt-2 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3.5 py-2 text-sm font-semibold text-ink focus:border-pr focus:outline-none"
               >
                 <option value="">
@@ -449,7 +535,42 @@ export function AjukanKlaimPage() {
               <StatusPill tone="neutral">{items.length} item</StatusPill>
             </div>
 
-            <div className="divide-y divide-line">
+            {isClaimLockedByReport ? (
+              <div
+                role="status"
+                className="flex flex-col items-center justify-center bg-field px-5 py-10 text-center"
+              >
+                <img
+                  src="/brand/maskotpanik-v2.png"
+                  alt="Ilustrasi item biaya dikunci"
+                  width={128}
+                  height={128}
+                  className="mx-auto h-auto w-[124px] object-contain"
+                />
+                <h3 className="mt-3 text-[16px] font-extrabold text-ink">
+                  Tidak bisa mengisi item biaya
+                </h3>
+                <p className="mt-1.5 max-w-md text-[13px] leading-relaxed text-muted">
+                  {claimLockReason}
+                </p>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  <Link
+                    to="/karyawan/laporan"
+                    className="inline-flex min-h-[42px] items-center rounded-[12px] bg-pr px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-pr-hover"
+                  >
+                    Buka Laporan Kerja
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setScheduleId("")}
+                    className="inline-flex min-h-[42px] items-center rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft"
+                  >
+                    Ajukan Pengeluaran Umum
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>            <div className="divide-y divide-line">
               {items.map((item, idx) => {
                 const errs = showErrors ? itemValidationErrors[idx] : {};
                 const receiptErr = receiptErrors[idx];
@@ -486,6 +607,33 @@ export function AjukanKlaimPage() {
                         </button>
                       )}
                     </div>
+
+                    {selectedSchedule && teamMembers.length > 1 && (
+                      <div>
+                        <label
+                          htmlFor={`paid-by-${idx}`}
+                          className="block text-xs font-bold text-ink"
+                        >
+                          Dibayar oleh *
+                        </label>
+                        <select
+                          id={`paid-by-${idx}`}
+                          value={item.paid_by_profile_id || user.id}
+                          onChange={(e) =>
+                            updateItem(idx, { paid_by_profile_id: e.target.value })
+                          }
+                          className="mt-1 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3 py-2 text-xs font-semibold text-ink focus:border-pr focus:outline-none"
+                        >
+                          {teamMembers.map((member) => (
+                            <option key={member.id} value={member.id}>
+                              {member.full_name}
+                              {member.id === user.id ? " (Saya)" : ""}
+                              {member.jabatan ? ` · ${member.jabatan}` : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                       <div>
@@ -729,6 +877,8 @@ export function AjukanKlaimPage() {
                 <span>Tambah item biaya</span>
               </button>
             </div>
+              </>
+            )}
           </section>
         </div>
 
@@ -752,13 +902,21 @@ export function AjukanKlaimPage() {
 
               <div className="mt-2.5">
                 {selectedSchedule ? (
-                  hasSubmittedReportForSelectedSchedule ? (
+                  selectedScheduleReport?.status === "reviewed" ? (
                     <StatusPill tone="success">
                       <CheckCircle2
                         className="h-3.5 w-3.5"
                         aria-hidden="true"
                       />
-                      <span>Work report terkirim</span>
+                      <span>Work report di-ACC Direktur</span>
+                    </StatusPill>
+                  ) : selectedScheduleReport?.status === "submitted" ? (
+                    <StatusPill tone="warning">
+                      Menunggu ACC Work Report
+                    </StatusPill>
+                  ) : selectedScheduleReport?.status === "invalid" ? (
+                    <StatusPill tone="danger">
+                      Work report tidak valid
                     </StatusPill>
                   ) : (
                     <StatusPill tone="warning">
@@ -766,7 +924,7 @@ export function AjukanKlaimPage() {
                     </StatusPill>
                   )
                 ) : (
-                  <StatusPill tone="neutral">Tanpa jadwal terkait</StatusPill>
+                  <StatusPill tone="neutral">Pengeluaran umum</StatusPill>
                 )}
               </div>
             </div>
@@ -808,6 +966,30 @@ export function AjukanKlaimPage() {
                 </span>
               </div>
             </div>
+
+            {selectedSchedule && teamMembers.length > 1 && recipientBreakdown.length > 0 && (
+              <div className="space-y-2 rounded-[14px] border border-line bg-field p-3.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-ink">Pecahan transfer per karyawan</span>
+                  <StatusPill tone={recipientBreakdown.length === 1 ? "warning" : "info"}>
+                    {recipientBreakdown.length} penerima
+                  </StatusPill>
+                </div>
+                <ul className="divide-y divide-line">
+                  {recipientBreakdown.map((rec) => (
+                    <li key={rec.profileId} className="flex items-center justify-between py-1.5">
+                      <span className="font-semibold text-ink">{rec.name}</span>
+                      <span className="font-extrabold text-ink">{formatRupiah(rec.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+                {recipientBreakdown.length === 1 && (
+                  <p className="rounded-[10px] bg-warn px-2.5 py-1.5 text-[11px] font-semibold text-wat">
+                    Diklaim penuh oleh 1 orang pada jadwal tim. Rekan kerja akan menerima notifikasi untuk konfirmasi Sesuai/Sanggah.
+                  </p>
+                )}
+              </div>
+            )}
 
             {/* Transfer ke Box */}
             <div className="rounded-[14px] border border-line bg-field p-3.5">
@@ -885,6 +1067,58 @@ export function AjukanKlaimPage() {
           </div>
         </aside>
       </form>
+      <AppModal
+        open={confirmSelfClaimOpen}
+        onClose={() => setConfirmSelfClaimOpen(false)}
+        title="Konfirmasi pemilik biaya"
+        maxWidthClass="max-w-[440px]"
+      >
+        <div className="space-y-4">
+          <p className="text-sm leading-relaxed text-ink">
+            Jadwal ini dikerjakan bersama rekan tim, tetapi seluruh item biaya diisi atas nama{" "}
+            <strong>{user.full_name}</strong>. Apakah benar Anda yang membiayai seluruh item tersebut?
+          </p>
+          <p className="rounded-[12px] border border-line bg-field px-3.5 py-2.5 text-xs text-muted">
+            Jika ada biaya yang dibayarkan oleh rekan lain, klik <strong>Periksa lagi</strong> lalu ubah pilihan <strong>Dibayar oleh</strong> pada item terkait agar dana langsung masuk ke rekening yang tepat.
+          </p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setConfirmSelfClaimOpen(false)}
+              className="inline-flex min-h-[44px] items-center rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft"
+            >
+              Periksa lagi
+            </button>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => void executeSubmit()}
+              className="inline-flex min-h-[44px] items-center rounded-[12px] bg-pr px-4 py-2 text-xs font-bold text-ink hover:bg-pr-hover disabled:opacity-50"
+            >
+              Ya, benar saya semua
+            </button>
+          </div>
+        </div>
+      </AppModal>
+
+      <PanicAlertModal
+        open={claimLockModalOpen}
+        onClose={() => setClaimLockModalOpen(false)}
+        title="Belum bisa mengajukan klaim"
+        message={claimLockReason}
+        detail={
+          selectedSchedule ? (
+            <div className="space-y-1">
+              <p className="font-bold text-ink">{selectedSchedule.title}</p>
+              <p className="text-muted">
+                {selectedSchedule.client_location} · Jika biaya ini bukan terkait jadwal proyek di atas, pilih{" "}
+                <strong className="text-ink">Pengeluaran umum</strong> pada pilihan jadwal.
+              </p>
+            </div>
+          ) : undefined
+        }
+        primaryLabel="Mengerti"
+      />
     </div>
   );
 }

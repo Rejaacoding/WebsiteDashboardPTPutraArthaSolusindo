@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { Router } from "express";
 import { authenticateToken, type AuthRequest } from "../middlewares/auth.middleware";
 import {
@@ -36,7 +37,15 @@ router.post("/upload", authenticateToken, async (req: AuthRequest, res) => {
       return;
     }
 
-    res.status(201).json({ message: "Berkas berhasil diunggah.", data: result.data });
+    let sha256: string | null = null;
+    if (typeof req.body?.base64_data === "string" && req.body.base64_data.trim().length > 0) {
+      const cleanB64 = req.body.base64_data.replace(/^data:[^;]+;base64,/, "").trim();
+      sha256 = crypto.createHash("sha256").update(Buffer.from(cleanB64, "base64")).digest("hex");
+    }
+    res.status(201).json({
+      message: "Berkas berhasil diunggah.",
+      data: { ...result.data, sha256 },
+    });
   } catch (err) {
     res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
   }

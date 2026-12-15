@@ -207,6 +207,7 @@ export function LaporanTimPage() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex min-w-0 items-start gap-3">
                     <UserAvatar
+                      userId={report.submitter?.id}
                       name={report.submitter?.full_name || "Karyawan"}
                       size="md"
                       className="mt-0.5"
@@ -241,14 +242,61 @@ export function LaporanTimPage() {
                       {resultMeta.label}
                     </StatusPill>
                     <StatusPill
-                      tone={report.status === "reviewed" ? "success" : "warning"}
+                      tone={
+                        report.status === "reviewed"
+                          ? "success"
+                          : report.status === "invalid"
+                            ? "danger"
+                            : "warning"
+                      }
                     >
                       {report.status === "reviewed"
                         ? "Sudah Ditinjau"
-                        : "Terkirim"}
+                        : report.status === "invalid"
+                          ? "Tidak Valid · Lewat 2 Jam"
+                          : "Terkirim"}
                     </StatusPill>
                   </div>
                 </div>
+
+                {/* Rekan Kontributor Jadwal */}
+                {report.contributors && report.contributors.length > 1 && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-[14px] border border-line bg-field px-3.5 py-2.5">
+                    <span className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-muted">
+                      Tim kontributor ({report.contributors.length}):
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {report.contributors.map((member) => (
+                        <span
+                          key={member.id}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-card py-0.5 pl-1 pr-2.5 text-xs font-bold text-ink"
+                        >
+                          <UserAvatar
+                            userId={member.id}
+                            name={member.full_name}
+                            size="sm"
+                            className="h-6 w-6 border"
+                          />
+                          <span>{member.full_name}</span>
+                          {member.jabatan && (
+                            <span className="text-[11px] font-normal text-muted">
+                              ({member.jabatan})
+                            </span>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {report.status === "invalid" && (
+                  <div
+                    role="alert"
+                    className="rounded-[14px] border border-nt/25 bg-err px-4 py-3 text-xs font-semibold text-nt"
+                  >
+                    <strong>Work Report Tidak Valid (Otomatis):</strong> Karyawan melewati batas 2 jam setelah rencana waktu selesai tanpa mengisi tambahan waktu maupun Work Report. Segera hubungi pelapor atau perwakilan tim di atas.
+                  </div>
+                )}
 
                 {/* Summary */}
                 <p className="text-sm leading-relaxed text-ink">
@@ -291,10 +339,13 @@ export function LaporanTimPage() {
                         <p className="mb-2 text-xs font-bold text-muted">
                           Foto Dokumentasi ({photoPaths.length})
                         </p>
-                        <PrivateThumbnailGrid
-                          paths={photoPaths}
-                          bucket="receipts-and-reports"
-                        />
+                        <div className={photoPaths.length === 1 ? "max-w-[220px]" : ""}>
+                          <PrivateThumbnailGrid
+                            paths={photoPaths}
+                            bucket="receipts-and-reports"
+                            compact={photoPaths.length > 1}
+                          />
+                        </div>
                       </div>
                     )}
 
@@ -322,7 +373,7 @@ export function LaporanTimPage() {
                 )}
 
                 {/* Director Review Controls */}
-                {report.status === "submitted" ? (
+                {(report.status === "submitted" || report.status === "invalid") ? (
                   <div className="flex flex-col gap-2.5 border-t border-line pt-4 sm:flex-row sm:items-end">
                     <div className="flex-1">
                       <label

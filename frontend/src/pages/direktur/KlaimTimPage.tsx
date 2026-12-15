@@ -664,6 +664,68 @@ export function KlaimTimPage() {
                 )}
               </section>
 
+              {/* Rekap Akumulasi Siap Transfer per Karyawan (lintas klaim approved) */}
+              {(() => {
+                const approvedClaims = claims.filter((c) => c.status === "approved");
+                if (approvedClaims.length === 0) return null;
+                const byEmp = new Map<
+                  string,
+                  { name: string; bank: string; total: number; count: number }
+                >();
+                for (const clm of approvedClaims) {
+                  for (const it of clm.items || []) {
+                    if (!it.is_approved) continue;
+                    const pid = it.paid_by?.id || clm.submitted_by;
+                    const name = it.paid_by?.full_name || clm.submitter?.full_name || "Karyawan";
+                    const bankSrc = it.paid_by?.bank_account_number
+                      ? it.paid_by
+                      : clm.bank_snapshot || clm.submitter;
+                    const bankText =
+                      bankSrc?.bank_name && bankSrc?.bank_account_number
+                        ? `${bankSrc.bank_name} · ${bankSrc.bank_account_number}`
+                        : "Rekening belum lengkap";
+                    const cur = byEmp.get(pid) || { name, bank: bankText, total: 0, count: 0 };
+                    cur.total += Number(it.amount) || 0;
+                    cur.count += 1;
+                    byEmp.set(pid, cur);
+                  }
+                }
+                const rows = Array.from(byEmp.values());
+                if (rows.length === 0) return null;
+                return (
+                  <section className="rounded-[18px] border border-line bg-card p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-xs font-extrabold uppercase tracking-wider text-ink">
+                          Rekap Akumulasi Siap Transfer per Karyawan
+                        </h3>
+                        <p className="text-[11px] text-muted">
+                          Gabungan nominal dari seluruh klaim berstatus Siap Transfer agar pencairan cukup 1 kali per rekening.
+                        </p>
+                      </div>
+                      <StatusPill tone="info">{rows.length} rekening tujuan</StatusPill>
+                    </div>
+                    <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      {rows.map((r) => (
+                        <div
+                          key={r.name}
+                          className="flex items-center justify-between gap-2 rounded-[12px] border border-line bg-field px-3 py-2.5 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-extrabold text-ink">{r.name}</p>
+                            <p className="truncate text-[11px] text-muted">{r.bank}</p>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <p className="font-extrabold text-ink">{formatRupiah(r.total)}</p>
+                            <p className="text-[10px] text-muted">{r.count} item</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                );
+              })()}
+
               {/* Split View: Left Review Panel + Right Receipt Preview Panel */}
               <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
                 {/* Left Panel */}
@@ -688,6 +750,87 @@ export function KlaimTimPage() {
                       </p>
                     </div>
                   </div>
+
+                  {/* Peringatan Anomali, Konfirmasi Tim, & Pecahan Transfer per Karyawan */}
+                  {activeClaim.anomaly_flag === "single_recipient_on_team_schedule" && (
+                    <div
+                      role="alert"
+                      className="rounded-[14px] border border-[#6a3800]/25 bg-warn px-4 py-3 text-xs font-semibold text-wat"
+                    >
+                      <strong>Perlu Tinjau · Diklaim Penuh oleh 1 Orang:</strong> Jadwal kerja tim ini mengarahkan 100% nominal klaim ke 1 rekening saja. Pastikan konfirmasi rekan tim sebelum mencairkan dana.
+                    </div>
+                  )}
+
+                  {activeClaim.confirmations && activeClaim.confirmations.length > 0 && (
+                    <div className="space-y-2 rounded-[14px] border border-line bg-field px-4 py-3 text-xs">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-muted">
+                        Status Konfirmasi Rekan Tim
+                      </p>
+                      <ul className="space-y-1.5">
+                        {activeClaim.confirmations.map((conf) => (
+                          <li key={conf.id} className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold text-ink">
+                              {conf.profile?.full_name || "Rekan tim"}
+                              {conf.dispute_reason ? ` · Sanggahan: "${conf.dispute_reason}"` : ""}
+                            </span>
+                            <StatusPill
+                              tone={
+                                conf.status === "confirmed"
+                                  ? "success"
+                                  : conf.status === "disputed"
+                                    ? "danger"
+                                    : "warning"
+                              }
+                            >
+                              {conf.status === "confirmed"
+                                ? "Sesuai"
+                                : conf.status === "disputed"
+                                  ? "Disanggah"
+                                  : "Menunggu"}
+                            </StatusPill>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {(() => {
+                    const grouped = new Map<string, { name: string; bank: string; total: number }>();
+                    for (const it of activeClaim.items || []) {
+                      const pid = it.paid_by?.id || activeClaim.submitted_by;
+                      const name = it.paid_by?.full_name || activeClaim.submitter?.full_name || "Karyawan";
+                      const bankSrc = it.paid_by?.bank_account_number
+                        ? it.paid_by
+                        : activeClaim.bank_snapshot || activeClaim.submitter;
+                      const bank =
+                        bankSrc?.bank_name && bankSrc?.bank_account_number
+                          ? `${bankSrc.bank_name} · ${bankSrc.bank_account_number}`
+                          : "Rekening belum lengkap";
+                      const prev = grouped.get(pid) || { name, bank, total: 0 };
+                      prev.total += Number(it.amount) || 0;
+                      grouped.set(pid, prev);
+                    }
+                    const splitRows = Array.from(grouped.values());
+                    if (splitRows.length <= 1) return null;
+                    return (
+                      <div className="space-y-2 rounded-[14px] border border-line bg-field px-4 py-3 text-xs">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-muted">
+                          Pecahan Transfer per Karyawan ({splitRows.length} penerima)
+                        </p>
+                        <ul className="divide-y divide-line">
+                          {splitRows.map((row) => (
+                            <li key={row.name} className="flex items-center justify-between gap-2 py-1.5">
+                              <div>
+                                <span className="font-bold text-ink">{row.name}</span>
+                                <span className="ml-2 text-[11px] text-muted">{row.bank}</span>
+                              </div>
+                              <span className="font-extrabold text-ink">{formatRupiah(row.total)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    );
+                  })()}
 
                   {/* Item Biaya List */}
                   <div>

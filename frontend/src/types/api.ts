@@ -8,7 +8,7 @@ export type ScheduleStatus =
   | "rejected"
   | "completed";
 
-export type ReportStatus = "draft" | "submitted" | "reviewed";
+export type ReportStatus = "draft" | "submitted" | "reviewed" | "invalid";
 export type ReportResultStatus = "tuntas" | "sebagian" | "perlu_kunjungan_ulang";
 export type ClaimStatus = "pending" | "approved" | "rejected" | "claimed";
 
@@ -87,6 +87,9 @@ export interface WorkReportItem {
   actual_end: string;
   actual_change_reason: string | null;
   status: ReportStatus;
+  auto_invalidated_at?: string | null;
+  updated_at?: string | null;
+  contributors?: Array<{ id: string; full_name: string; jabatan?: string | null }>;
   director_note: string | null;
   created_at: string;
   schedule?: {
@@ -116,6 +119,29 @@ export interface ClaimItemRow {
   description: string;
   receipt_path: string | null;
   is_approved: boolean;
+  paid_by_profile_id?: string | null;
+  receipt_hash?: string | null;
+  paid_by?: {
+    id: string;
+    full_name: string;
+    jabatan?: string | null;
+    bank_name?: string | null;
+    bank_account_number?: string | null;
+    bank_account_holder?: string | null;
+  } | null;
+}
+
+export interface ClaimConfirmationRow {
+  id: string;
+  profile_id: string;
+  status: "pending" | "confirmed" | "disputed";
+  dispute_reason: string | null;
+  responded_at: string | null;
+  profile?: {
+    id: string;
+    full_name: string;
+    jabatan?: string | null;
+  } | null;
 }
 
 export interface BankSnapshot {
@@ -139,6 +165,9 @@ export interface ExpenseClaimItem {
   transfer_proof_path: string | null;
   reviewed_at: string | null;
   created_at: string;
+  anomaly_flag?: string | null;
+  team_confirmation_deadline?: string | null;
+  confirmations?: ClaimConfirmationRow[];
   items: ClaimItemRow[];
   schedule?: {
     id: string;

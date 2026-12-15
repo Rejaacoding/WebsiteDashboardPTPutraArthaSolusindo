@@ -26,11 +26,13 @@ export function PrivateThumbnailGrid({
   bucket,
   onRemove,
   uploadSlot,
+  compact = false,
 }: {
   paths: string[];
   bucket: PrivateBucket;
   onRemove?: (path: string) => void;
   uploadSlot?: ReactNode;
+  compact?: boolean;
 }) {
   const [entries, setEntries] = useState<Record<string, ThumbnailEntry>>(() => {
     const initial: Record<string, ThumbnailEntry> = {};
@@ -96,7 +98,7 @@ export function PrivateThumbnailGrid({
   }, [bucket, pathsKey, loadSignedUrl]);
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+    <div className={compact ? "grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6" : "grid grid-cols-2 gap-3 sm:grid-cols-3"}>
       {paths.map((path, index) => {
         const cachedUrl = peekCachedSignedUrl(bucket, path);
         const entry: ThumbnailEntry = cachedUrl

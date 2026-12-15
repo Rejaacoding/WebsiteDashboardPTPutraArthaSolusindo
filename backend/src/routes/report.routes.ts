@@ -89,7 +89,11 @@ router.post(
     try {
       const result = await saveOrSubmitWorkReport(req.user!.id, req.body);
       if (result.error) {
-        res.status(result.code || 400).json({ message: result.error });
+        res.status(result.code || 400).json({
+          message: result.error,
+          conflict_type: "conflict_type" in result ? result.conflict_type : undefined,
+          submitted_by_name: "submitted_by_name" in result ? result.submitted_by_name : undefined,
+        });
         return;
       }
 
@@ -144,7 +148,11 @@ router.patch(
         req.body?.director_note
       );
       if (result.error) {
-        res.status(result.code || 400).json({ message: result.error });
+        res.status(result.code || 400).json({
+          message: result.error,
+          conflict_type: "conflict_type" in result ? result.conflict_type : undefined,
+          submitted_by_name: "submitted_by_name" in result ? result.submitted_by_name : undefined,
+        });
         return;
       }
 

@@ -1,8 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AlertCircle, CheckCircle2, Eye, EyeOff } from "lucide-react";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { StatusPill } from "../../components/ui/StatusPill";
-import { Camera, RotateCcw } from "lucide-react";
+import { Camera, Trash2, Upload } from "lucide-react";
 import { UserAvatar } from "../../components/ui/UserAvatar";
 import { AppModal } from "../../components/ui/AppModal";
 import { AvatarCropModal } from "../../components/ui/AvatarCropModal";
@@ -34,6 +34,28 @@ export function ProfilKaryawanPage({
   onProfileUpdated: (updated: UserProfile) => void;
 }) {
   const [cropSource, setCropSource] = useState<string | null>(null);
+  const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
+  const [photoPreviewOpen, setPhotoPreviewOpen] = useState(false);
+  const avatarMenuRef = useRef<HTMLDivElement | null>(null);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!avatarMenuOpen) return;
+    function handleClickOutside(event: MouseEvent) {
+      if (avatarMenuRef.current && !avatarMenuRef.current.contains(event.target as Node)) {
+        setAvatarMenuOpen(false);
+      }
+    }
+    function handleEsc(event: KeyboardEvent) {
+      if (event.key === "Escape") setAvatarMenuOpen(false);
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    window.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("keydown", handleEsc);
+    };
+  }, [avatarMenuOpen]);
   const [savingAvatar, setSavingAvatar] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const [avatarMsg, setAvatarMsg] = useState<string | null>(null);
@@ -191,7 +213,7 @@ export function ProfilKaryawanPage({
         "/api/auth/avatar",
         { method: "DELETE" }
       );
-      setSyncedAvatar(user.id, null);
+      setSyncedAvatar(user.id, null, user.full_name);
       onProfileUpdated({ ...user, avatar_url: null });
       setAvatarMsg(res.message);
     } catch (err) {
@@ -299,32 +321,96 @@ export function ProfilKaryawanPage({
       <section className="pas-stagger-in rounded-[18px] border border-line bg-card p-5">
         <div className="flex flex-col gap-4 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex w-full min-w-0 items-center gap-4 sm:w-auto sm:flex-1">
-            <div className="flex shrink-0 flex-col items-center gap-2">
-              <UserAvatar
-                name={user.full_name}
-                role={user.role}
-                userId={user.id}
-                avatarUrl={user.avatar_url}
-                size="xl"
-                className="h-[78px] w-[78px] sm:h-16 sm:w-16"
+            <div ref={avatarMenuRef} className="relative flex shrink-0 flex-col items-center gap-2">
+              <input
+                ref={avatarInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handleAvatarUpload}
+                className="sr-only"
               />
-              <div className="flex flex-wrap items-center justify-center gap-1.5">
-                <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[10px] border border-ctrl-border bg-card px-3 py-1.5 text-xs font-bold text-ink transition-colors hover:bg-soft">
-                  <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Ganti foto</span>
-                  <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleAvatarUpload} className="sr-only" />
-                </label>
-                {Boolean(user.avatar_url) && (
-                  <button type="button" disabled={savingAvatar} onClick={() => void handleResetAvatar()} className="inline-flex min-h-[36px] items-center gap-1 rounded-[10px] border border-line bg-field px-2.5 py-1.5 text-xs font-bold text-muted hover:bg-soft hover:text-ink">
-                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Maskot</span>
+              <button
+                type="button"
+                aria-label="Menu foto profil"
+                aria-haspopup="menu"
+                aria-expanded={avatarMenuOpen}
+                onClick={() => setAvatarMenuOpen((prev) => !prev)}
+                className="group relative rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+              >
+                <UserAvatar
+                  name={user.full_name}
+                  role={user.role}
+                  userId={user.id}
+                  avatarUrl={user.avatar_url}
+                  size="xl"
+                  className="h-[92px] w-[92px] sm:h-[96px] sm:w-[96px]"
+                />
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-0 flex items-center justify-center rounded-full bg-black/45 text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+                >
+                  <Camera className="h-6 w-6" />
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border-2 border-card bg-pr text-ink shadow-sm"
+                >
+                  <Camera className="h-3.5 w-3.5" />
+                </span>
+              </button>
+
+              {avatarMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Opsi foto profil"
+                  className="pas-pop absolute left-0 top-[calc(100%+4px)] z-50 w-[196px] overflow-hidden rounded-[14px] border border-line bg-card p-1.5 shadow-[0_14px_34px_rgba(23,17,12,0.18)]"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setAvatarMenuOpen(false);
+                      setPhotoPreviewOpen(true);
+                    }}
+                    className="flex min-h-[40px] w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-xs font-bold text-ink transition-colors hover:bg-soft"
+                  >
+                    <Eye className="h-4 w-4 text-muted" aria-hidden="true" />
+                    <span>Lihat foto</span>
                   </button>
-                )}
-              </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setAvatarMenuOpen(false);
+                      avatarInputRef.current?.click();
+                    }}
+                    className="flex min-h-[40px] w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-xs font-bold text-ink transition-colors hover:bg-soft"
+                  >
+                    <Upload className="h-4 w-4 text-muted" aria-hidden="true" />
+                    <span>Unggah foto</span>
+                  </button>
+                  {Boolean(user.avatar_url) && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={savingAvatar}
+                      onClick={() => {
+                        setAvatarMenuOpen(false);
+                        void handleResetAvatar();
+                      }}
+                      className="flex min-h-[40px] w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-xs font-bold text-nt transition-colors hover:bg-err/70 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      <span>Hapus foto</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
               {avatarMsg && <p className="text-center text-[11px] font-semibold text-okt">{avatarMsg}</p>}
               {avatarError && <p role="alert" className="text-center text-[11px] font-semibold text-nt">{avatarError}</p>}
             </div>
-            <div className="min-w-0 flex-1 self-center pb-5 sm:pb-0">
+            <div className="min-w-0 flex-1 self-center">
               <h2 className="text-[22px] font-extrabold leading-tight text-ink sm:truncate sm:text-xl">
                 {user.full_name}
               </h2>
@@ -514,6 +600,51 @@ export function ProfilKaryawanPage({
           </div>
         </form>
       </AppModal>
+      <AppModal
+        open={photoPreviewOpen}
+        onClose={() => setPhotoPreviewOpen(false)}
+        title={`Foto Profil · ${user.full_name}`}
+        maxWidthClass="max-w-[420px]"
+      >
+        <div className="flex flex-col items-center gap-4 py-2">
+          <UserAvatar
+            name={user.full_name}
+            role={user.role}
+            userId={user.id}
+            avatarUrl={user.avatar_url}
+            size="xl"
+            className="h-56 w-56 border-[3px]"
+          />
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setPhotoPreviewOpen(false);
+                avatarInputRef.current?.click();
+              }}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[12px] bg-pr px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-pr-hover"
+            >
+              <Upload className="h-4 w-4" aria-hidden="true" />
+              <span>Unggah foto baru</span>
+            </button>
+            {Boolean(user.avatar_url) && (
+              <button
+                type="button"
+                disabled={savingAvatar}
+                onClick={() => {
+                  setPhotoPreviewOpen(false);
+                  void handleResetAvatar();
+                }}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[12px] border border-nt/30 bg-err px-4 py-2 text-xs font-bold text-nt transition-colors hover:bg-err/80 disabled:opacity-50"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                <span>Hapus foto</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </AppModal>
+
       <PanicAlertModal
         open={Boolean(panicAlert)}
         onClose={() => setPanicAlert(null)}

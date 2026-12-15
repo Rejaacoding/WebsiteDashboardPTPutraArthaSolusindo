@@ -153,6 +153,10 @@ export function LaporanKerjaPage() {
   // Success popup modal
   const [submittedTitle, setSubmittedTitle] = useState<string | null>(null);
   const [lockedAlert, setLockedAlert] = useState<WorkScheduleItem | null>(null);
+  const [duplicateReportInfo, setDuplicateReportInfo] = useState<{ title: string; message: string } | null>(null);
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission | "unsupported">(() => (
+    typeof window !== "undefined" && "Notification" in window ? Notification.permission : "unsupported"
+  ));
 
   const applyDraftToForm = useCallback(
     (scheduleId: string, existingReports: WorkReportItem[]) => {
@@ -394,7 +398,31 @@ export function LaporanKerjaPage() {
     [completedSchedules, submittedScheduleIds]
   );
 
-  const selectedScheduleObj = useMemo(
+  
+  useEffect(() => {
+    if (notifPermission !== "granted" || typeof window === "undefined" || !("Notification" in window)) {
+      return;
+    }
+    const dueSchedules = [
+      ...approvedSchedules.filter((s) => Date.now() >= new Date(s.planned_end).getTime()),
+      ...eligibleW5Schedules,
+    ];
+    for (const sched of dueSchedules) {
+      const key = `pas_wr_browser_notified_${sched.id}`;
+      try {
+        if (sessionStorage.getItem(key)) continue;
+        sessionStorage.setItem(key, "1");
+        new Notification("Segera isi Work Report", {
+          body: `Pekerjaan "${sched.title}" sudah melewati waktu rencana. Segera isi Work Report atau tambah waktu pengerjaan sebelum terkunci otomatis dalam 2 jam.`,
+          icon: "/brand/fox-logo-112.png",
+        });
+      } catch {
+        // Abaikan jika browser membatasi Notification constructor
+      }
+    }
+  }, [notifPermission, approvedSchedules, eligibleW5Schedules]);
+
+const selectedScheduleObj = useMemo(
     () =>
       eligibleW5Schedules.find((s) => s.id === selectedScheduleId) || null,
     [eligibleW5Schedules, selectedScheduleId]
@@ -496,6 +524,25 @@ export function LaporanKerjaPage() {
           ) : undefined
         }
       />
+
+      {notifPermission === "default" && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-pr/30 bg-soft/70 px-4 py-3 text-xs text-ink">
+          <p className="font-semibold">
+            Aktifkan notifikasi browser agar Anda mendapat pengingat otomatis untuk mengisi Work Report atau menambah waktu sebelum terkunci dalam 2 jam.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              if ("Notification" in window) {
+                void Notification.requestPermission().then((perm) => setNotifPermission(perm));
+              }
+            }}
+            className="inline-flex min-h-[38px] shrink-0 items-center rounded-[10px] bg-pr px-3.5 py-1.5 text-xs font-bold text-ink transition-colors hover:bg-pr-hover"
+          >
+            Aktifkan pengingat browser
+          </button>
+        </div>
+      )}
 
       {errorMessage && (
         <ErrorAlert message={errorMessage} onRetry={() => void loadData()} />
@@ -1108,15 +1155,19 @@ export function LaporanKerjaPage() {
               const statusTone =
                 report.status === "reviewed"
                   ? "success"
-                  : report.status === "draft"
-                    ? "neutral"
-                    : "warning";
+                  : report.status === "invalid"
+                    ? "danger"
+                    : report.status === "draft"
+                      ? "neutral"
+                      : "warning";
               const statusText =
                 report.status === "reviewed"
-                  ? "Sudah Ditinjau"
-                  : report.status === "draft"
-                    ? "Draft"
-                    : "Terkirim";
+                  ? "Approved · Sudah Ditinjau"
+                  : report.status === "invalid"
+                    ? "Tidak Valid · Lewat 2 Jam"
+                    : report.status === "draft"
+                      ? "Draft"
+                      : "Terkirim";
               const reportPhotos = Array.isArray(report.photo_paths)
                 ? report.photo_paths
                 : [];
@@ -1144,6 +1195,24 @@ export function LaporanKerjaPage() {
                       <StatusPill tone={statusTone}>{statusText}</StatusPill>
                     </div>
                   </div>
+
+                  {(report.submitter?.full_name || (report.contributors && report.contributors.length > 1)) && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                      {report.submitter?.full_name && (
+                        <span>
+                          Dikirim oleh: <strong className="text-ink">{report.submitter.full_name}</strong>
+                        </span>
+                      )}
+                      {report.contributors && report.contributors.length > 1 && (
+                        <span>
+                          Tim kontributor:{" "}
+                          <strong className="text-ink">
+                            {report.contributors.map((c) => c.full_name).join(", ")}
+                          </strong>
+                        </span>
+                      )}
+                    </div>
+                  )}
 
                   <p className="text-sm leading-relaxed text-ink">
                     {report.summary}
@@ -1381,6 +1450,31 @@ export function LaporanKerjaPage() {
         }
         primaryLabel="Mengerti"
       />
+
+      {/* Modal Informasi: Work report sudah dikirim oleh rekan kerja */}
+      <AppModal
+        open={Boolean(duplicateReportInfo)}
+        onClose={() => setDuplicateReportInfo(null)}
+        title="Work report sudah dikirim"
+        maxWidthClass="max-w-[440px]"
+      >
+        <div className="pas-pop-modal py-2 text-center">
+          <MascotSprite frame="m24" size="xl" className="mx-auto" />
+          <p className="mt-2 text-[15px] text-muted">
+            {duplicateReportInfo?.message}
+          </p>
+          <p className="mt-2 text-xs text-muted">
+            Riwayat Work Report untuk <strong className="text-ink">{duplicateReportInfo?.title}</strong> kini otomatis tampil pada bagian Riwayat Work Report di bawah.
+          </p>
+          <button
+            type="button"
+            onClick={() => setDuplicateReportInfo(null)}
+            className="mt-5 inline-flex min-h-[44px] w-full items-center justify-center rounded-[12px] bg-pr px-4 py-2.5 text-[15px] font-bold text-ink transition-all duration-150 hover:-translate-y-[1px] hover:bg-pr-hover"
+          >
+            Tutup
+          </button>
+        </div>
+      </AppModal>
 
       {/* Success Modal: Work report berhasil dikirim */}
       <AppModal

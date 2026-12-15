@@ -9,6 +9,7 @@ import {
   createClaim,
   listClaims,
   reviewClaim,
+  respondClaimConfirmation,
   reviseRejectedClaim,
   validateClaimPayload,
   validateTransferPayload,
@@ -279,5 +280,65 @@ router.patch(
     }
   }
 );
+
+/**
+ * @openapi
+ * /api/claims/{id}/confirm:
+ *   patch:
+ *     summary: Rekan tim mengonfirmasi (Sesuai) atau menyanggah (Sanggah) rincian klaim bersama
+ *     tags: [Expense Claims]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [decision]
+ *             properties:
+ *               decision:
+ *                 type: string
+ *                 enum: [confirmed, disputed]
+ *               dispute_reason:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Tanggapan rekan tim berhasil disimpan
+ */
+router.patch("/:id/confirm", authenticateToken, async (req: AuthRequest, res) => {
+  const decision = req.body?.decision;
+  if (decision !== "confirmed" && decision !== "disputed") {
+    res.status(400).json({ message: "Pilihan konfirmasi harus 'confirmed' atau 'disputed'." });
+    return;
+  }
+  try {
+    const result = await respondClaimConfirmation(
+      String(req.params.id),
+      req.user!.id,
+      decision,
+      req.body?.dispute_reason
+    );
+    if ("error" in result) {
+      res.status(result.code || 400).json({ message: result.error });
+      return;
+    }
+    res.json({
+      message:
+        decision === "confirmed"
+          ? "Konfirmasi Sesuai berhasil dicatat."
+          : "Sanggahan berhasil dicatat dan akan ditandai untuk Direktur.",
+      data: result.data,
+    });
+  } catch (err) {
+    res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+  }
+});
 
 export default router;

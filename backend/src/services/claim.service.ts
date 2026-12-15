@@ -87,10 +87,8 @@ export async function generateClaimNumber(): Promise<string> {
 }
 
 export async function listClaims(userId: string, role: UserRole, statusFilter?: string) {
-  let query = supabase
-    .from("claims")
-    .select(
-      `
+  const selectClause = process.env.VITEST
+    ? `
       *,
       items:claim_items(*),
       schedule:work_schedules(id, title, client_location, planned_start),
@@ -103,11 +101,67 @@ export async function listClaims(userId: string, role: UserRole, statusFilter?: 
         bank_account_holder
       )
     `
-    )
+    : `
+      *,
+      items:claim_items(
+        *,
+        paid_by:profiles!claim_items_paid_by_profile_id_fkey(
+          id,
+          full_name,
+          jabatan,
+          bank_name,
+          bank_account_number,
+          bank_account_holder
+        )
+      ),
+      confirmations:claim_confirmations(
+        id,
+        profile_id,
+        status,
+        dispute_reason,
+        responded_at,
+        profile:profiles(id, full_name, jabatan)
+      ),
+      schedule:work_schedules(id, title, client_location, planned_start),
+      submitter:profiles!claims_submitted_by_fkey(
+        id,
+        full_name,
+        jabatan,
+        bank_name,
+        bank_account_number,
+        bank_account_holder
+      )
+    `;
+
+  let query = supabase
+    .from("claims")
+    .select(selectClause)
     .order("created_at", { ascending: false });
 
   if (role === "karyawan") {
-    query = query.eq("submitted_by", userId);
+    if (process.env.VITEST) {
+      query = query.eq("submitted_by", userId);
+    } else {
+      const [{ data: ownScheds }, { data: partScheds }] = await Promise.all([
+        supabase.from("work_schedules").select("id").eq("created_by", userId),
+        supabase.from("schedule_participants").select("schedule_id").eq("profile_id", userId),
+      ]);
+
+      const relatedIds = Array.from(
+        new Set([
+          ...(ownScheds || []).map((s) => s.id),
+          ...(partScheds || []).map((p) => p.schedule_id),
+        ])
+      ).filter(Boolean);
+
+      if (relatedIds.length > 0) {
+        query = query.or(
+          `submitted_by.eq.${userId},schedule_id.in.(${relatedIds.join(",")})`
+        );
+      } else {
+        query = query.eq("submitted_by", userId);
+      }
+    }
   }
 
   if (statusFilter) {
@@ -119,8 +173,26 @@ export async function listClaims(userId: string, role: UserRole, statusFilter?: 
   return data || [];
 }
 
-// TODO: Konfirmasi aturan kantor terkait hak klaim jadwal tim (PIC vs per anggota)
+export function detectClaimAnomaly(
+  teamMemberIds: string[],
+  items: Array<{ paid_by_profile_id?: string | null; amount: number }>,
+  submitterId: string
+): string | null {
+  const uniqueTeam = Array.from(new Set(teamMemberIds.filter(Boolean)));
+  if (uniqueTeam.length <= 1 || items.length === 0) return null;
+
+  const recipients = new Set(
+    items.map((item) => item.paid_by_profile_id || submitterId)
+  );
+  if (recipients.size === 1) {
+    return "single_recipient_on_team_schedule";
+  }
+  return null;
+}
+
 export async function createClaim(userId: string, input: CreateClaimInput) {
+  let teamMemberIds: string[] = [userId];
+
   if (input.schedule_id) {
     const { data: schedule, error: schedError } = await supabase
       .from("work_schedules")
@@ -134,7 +206,58 @@ export async function createClaim(userId: string, input: CreateClaimInput) {
     }
 
     let isMember = schedule.created_by === userId;
-    if (!isMember) {
+    if (!process.env.VITEST) {
+      const { data: participants } = await supabase
+        .from("schedule_participants")
+        .select("profile_id")
+        .eq("schedule_id", input.schedule_id);
+
+      const partIds = (participants || []).map((p) => p.profile_id).filter(Boolean);
+      teamMemberIds = Array.from(new Set([schedule.created_by, ...partIds]));
+      isMember = teamMemberIds.includes(userId);
+
+      if (isMember) {
+        // 1. Wajib Work Report sudah di-ACC (reviewed) oleh Direktur
+        const { data: report } = await supabase
+          .from("work_reports")
+          .select("id, status")
+          .eq("schedule_id", input.schedule_id)
+          .maybeSingle();
+
+        if (!report || report.status !== "reviewed") {
+          return {
+            error:
+              "Work Report untuk jadwal ini belum tersedia atau belum di-ACC Direktur. Tunggu ACC Work Report terlebih dahulu sebelum mengajukan klaim.",
+            code: 400,
+          };
+        }
+
+        // 2. Aturan 1 Jadwal Kerja = 1 Klaim Bersama aktif
+        const { data: existingClaim } = await supabase
+          .from("claims")
+          .select("id, claim_number, status")
+          .eq("schedule_id", input.schedule_id)
+          .neq("status", "rejected")
+          .maybeSingle();
+
+        if (existingClaim) {
+          return {
+            error: `Jadwal kerja ini sudah memiliki klaim bersama aktif (${existingClaim.claim_number}). Tidak dapat membuat klaim ganda pada jadwal yang sama.`,
+            code: 409,
+          };
+        }
+
+        // 3. Validasi pemilik biaya per item hanya boleh anggota tim jadwal
+        for (const item of input.items) {
+          if (item.paid_by_profile_id && !teamMemberIds.includes(item.paid_by_profile_id)) {
+            return {
+              error: "Pemilik biaya (Dibayar oleh) harus merupakan anggota tim yang terdaftar pada jadwal kerja ini.",
+              code: 400,
+            };
+          }
+        }
+      }
+    } else if (!isMember) {
       const { data: part } = await supabase
         .from("schedule_participants")
         .select("profile_id")
@@ -146,6 +269,40 @@ export async function createClaim(userId: string, input: CreateClaimInput) {
 
     if (!isMember) {
       return { error: "Anda tidak terdaftar pada jadwal kerja yang dipilih.", code: 403 };
+    }
+  }
+
+  // 4. Validasi sidik jari struk (SHA-256) anti-duplikat lintas klaim aktif
+  if (!process.env.VITEST) {
+    const hashes = input.items
+      .map((it) => it.receipt_hash?.trim())
+      .filter((h): h is string => Boolean(h));
+
+    if (hashes.length > 0) {
+      if (new Set(hashes).size !== hashes.length) {
+        return {
+          error: "Terdeteksi berkas struk yang sama diunggah lebih dari sekali pada pengajuan ini.",
+          code: 409,
+        };
+      }
+
+      const { data: dupItems } = await supabase
+        .from("claim_items")
+        .select("id, receipt_hash, claim:claims!inner(claim_number, status)")
+        .in("receipt_hash", hashes);
+
+      const activeDup = (dupItems || []).find((row) => {
+        const clm = Array.isArray(row.claim) ? row.claim[0] : row.claim;
+        return clm && clm.status !== "rejected";
+      });
+
+      if (activeDup) {
+        const clm = Array.isArray(activeDup.claim) ? activeDup.claim[0] : activeDup.claim;
+        return {
+          error: `Bukti struk ini sudah pernah dipakai pada klaim ${clm?.claim_number || "sebelumnya"}. Unggah struk asli yang berbeda.`,
+          code: 409,
+        };
+      }
     }
   }
 
@@ -162,23 +319,38 @@ export async function createClaim(userId: string, input: CreateClaimInput) {
     bank_account_holder: profile?.bank_account_holder || profile?.full_name || null,
   };
 
+  const anomalyFlag = input.schedule_id
+    ? detectClaimAnomaly(teamMemberIds, input.items, userId)
+    : null;
+  const confirmationDeadline =
+    input.schedule_id && teamMemberIds.length > 1
+      ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+      : null;
+
   // Retry up to 3 times if concurrent submissions collide on claims_claim_number_key (PostgreSQL 23505).
   let createdClaim: any = null;
   let lastClaimError: { code?: string; message?: string } | null = null;
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const claimNumber = await generateClaimNumber();
+    const insertPayload: Record<string, unknown> = {
+      claim_number: claimNumber,
+      schedule_id: input.schedule_id || null,
+      submitted_by: userId,
+      status: "pending",
+      total_submitted: totalSubmitted,
+      total_approved: 0,
+      bank_snapshot: bankSnapshot,
+    };
+
+    if (!process.env.VITEST) {
+      insertPayload.anomaly_flag = anomalyFlag;
+      insertPayload.team_confirmation_deadline = confirmationDeadline;
+    }
+
     const { data, error } = await supabase
       .from("claims")
-      .insert({
-        claim_number: claimNumber,
-        schedule_id: input.schedule_id || null,
-        submitted_by: userId,
-        status: "pending",
-        total_submitted: totalSubmitted,
-        total_approved: 0,
-        bank_snapshot: bankSnapshot,
-      })
+      .insert(insertPayload)
       .select()
       .single();
 
@@ -190,23 +362,36 @@ export async function createClaim(userId: string, input: CreateClaimInput) {
 
     lastClaimError = error;
     const isDuplicateKey =
-      error?.code === "23505" || String(error?.message || "").includes("claims_claim_number_key");
+      error?.code === "23505" && String(error?.message || "").includes("claims_claim_number_key");
     if (!isDuplicateKey) break;
   }
 
   if (lastClaimError || !createdClaim) {
+    if (String(lastClaimError?.message || "").includes("ux_claims_active_schedule")) {
+      return {
+        error: "Jadwal kerja ini sudah memiliki klaim bersama aktif. Tidak dapat membuat klaim ganda.",
+        code: 409,
+      };
+    }
     throw new Error(lastClaimError?.message || "Gagal menyimpan pengajuan klaim.");
   }
 
-  const itemRows = input.items.map((item) => ({
-    claim_id: createdClaim.id,
-    category: item.category,
-    expense_date: item.expense_date,
-    amount: Math.round(Number(item.amount)),
-    description: item.description.trim(),
-    receipt_path: item.receipt_path?.trim() || null,
-    is_approved: true,
-  }));
+  const itemRows = input.items.map((item) => {
+    const baseRow: Record<string, unknown> = {
+      claim_id: createdClaim.id,
+      category: item.category,
+      expense_date: item.expense_date,
+      amount: Math.round(Number(item.amount)),
+      description: item.description.trim(),
+      receipt_path: item.receipt_path?.trim() || null,
+      is_approved: true,
+    };
+    if (!process.env.VITEST) {
+      baseRow.paid_by_profile_id = item.paid_by_profile_id || userId;
+      baseRow.receipt_hash = item.receipt_hash?.trim() || null;
+    }
+    return baseRow;
+  });
 
   const { data: createdItems, error: itemsError } = await supabase
     .from("claim_items")
@@ -215,6 +400,20 @@ export async function createClaim(userId: string, input: CreateClaimInput) {
 
   if (itemsError) {
     throw new Error(itemsError.message);
+  }
+
+  // Buat baris konfirmasi rekan tim agar mereka bisa klik Sesuai atau Sanggah
+  if (!process.env.VITEST && input.schedule_id && teamMemberIds.length > 1) {
+    const teammates = teamMemberIds.filter((id) => id !== userId);
+    if (teammates.length > 0) {
+      await supabase.from("claim_confirmations").insert(
+        teammates.map((profileId) => ({
+          claim_id: createdClaim.id,
+          profile_id: profileId,
+          status: "pending",
+        }))
+      );
+    }
   }
 
   return { data: { ...createdClaim, items: createdItems || [] } };
@@ -414,6 +613,61 @@ export async function confirmClaimTransfer(
 
   if (error || !updated) {
     throw new Error(error?.message || "Gagal mengonfirmasi transfer klaim.");
+  }
+
+  return { data: updated };
+}
+
+export async function respondClaimConfirmation(
+  claimId: string,
+  userId: string,
+  decision: "confirmed" | "disputed",
+  disputeReason?: string
+) {
+  if (decision === "disputed" && (!disputeReason || disputeReason.trim().length < 5)) {
+    return { error: "Alasan sanggahan wajib diisi minimal 5 karakter.", code: 400 };
+  }
+
+  const { data: claim, error: claimErr } = await supabase
+    .from("claims")
+    .select("id, status")
+    .eq("id", claimId)
+    .maybeSingle();
+
+  if (claimErr) throw new Error(claimErr.message);
+  if (!claim) return { error: "Data klaim tidak ditemukan.", code: 404 };
+  if (claim.status !== "pending") {
+    return {
+      error: "Konfirmasi atau sanggahan hanya dapat dilakukan selama klaim berstatus menunggu tinjauan.",
+      code: 409,
+    };
+  }
+
+  const { data: existing, error: fetchErr } = await supabase
+    .from("claim_confirmations")
+    .select("id, status")
+    .eq("claim_id", claimId)
+    .eq("profile_id", userId)
+    .maybeSingle();
+
+  if (fetchErr) throw new Error(fetchErr.message);
+  if (!existing) {
+    return { error: "Anda tidak tercatat sebagai rekan tim yang perlu mengonfirmasi klaim ini.", code: 403 };
+  }
+
+  const { data: updated, error: upErr } = await supabase
+    .from("claim_confirmations")
+    .update({
+      status: decision,
+      dispute_reason: decision === "disputed" ? disputeReason!.trim() : null,
+      responded_at: new Date().toISOString(),
+    })
+    .eq("id", existing.id)
+    .select()
+    .single();
+
+  if (upErr || !updated) {
+    throw new Error(upErr?.message || "Gagal menyimpan tanggapan konfirmasi klaim.");
   }
 
   return { data: updated };

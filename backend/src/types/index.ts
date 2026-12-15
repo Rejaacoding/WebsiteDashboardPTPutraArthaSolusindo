@@ -72,6 +72,8 @@ export interface ClaimItemInput {
   amount: number;
   description: string;
   receipt_path?: string | null;
+  paid_by_profile_id?: string | null;
+  receipt_hash?: string | null;
 }
 
 export interface CreateClaimInput {

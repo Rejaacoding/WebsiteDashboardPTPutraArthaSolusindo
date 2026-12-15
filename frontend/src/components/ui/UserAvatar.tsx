@@ -25,26 +25,49 @@ export function UserAvatar({
   className?: string;
 }) {
   const [syncedUrl, setSyncedUrl] = useState<string | null>(
-    () => avatarUrl ?? getSyncedAvatar(userId)
+    () => (avatarUrl !== undefined ? avatarUrl : getSyncedAvatar(userId, name))
   );
   const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
     setImgFailed(false);
-    setSyncedUrl(avatarUrl !== undefined ? avatarUrl : getSyncedAvatar(userId));
-  }, [userId, avatarUrl]);
+    setSyncedUrl(
+      avatarUrl !== undefined ? avatarUrl : getSyncedAvatar(userId, name)
+    );
+  }, [userId, name, avatarUrl]);
 
   useEffect(() => {
+    const normalizedName = name.trim().toLowerCase();
     const sync = (event: Event) => {
-      const detail = (event as CustomEvent<{ userId?: string; url?: string | null }>).detail;
-      if (userId && detail?.userId === userId) {
+      const detail = (
+        event as CustomEvent<{
+          bulk?: boolean;
+          userId?: string;
+          fullName?: string;
+          url?: string | null;
+        }>
+      ).detail;
+
+      if (detail?.bulk) {
+        if (avatarUrl === undefined) {
+          setImgFailed(false);
+          setSyncedUrl(getSyncedAvatar(userId, name));
+        }
+        return;
+      }
+
+      const matchesId = Boolean(userId && detail?.userId === userId);
+      const matchesName = Boolean(
+        !userId && detail?.fullName && detail.fullName === normalizedName
+      );
+      if (matchesId || matchesName) {
         setImgFailed(false);
         setSyncedUrl(detail.url ?? null);
       }
     };
     window.addEventListener(AVATAR_UPDATED_EVENT, sync);
     return () => window.removeEventListener(AVATAR_UPDATED_EVENT, sync);
-  }, [userId]);
+  }, [userId, name, avatarUrl]);
 
   const baseClass = `relative inline-block shrink-0 overflow-hidden rounded-full border-2 border-pr bg-card ${SIZE_CLASSES[size]} ${className}`;
 

@@ -36,7 +36,8 @@ function formatScheduleRangeWIB(startIso: string, endIso: string): string {
 export function buildKaryawanNotifications(
   schedules: WorkScheduleItem[],
   claims: ExpenseClaimItem[],
-  currentUserId?: string
+  currentUserId?: string,
+  reports: WorkReportItem[] = []
 ): NotificationSummary {
   const invitedSchedules = currentUserId
     ? schedules.filter(
@@ -49,14 +50,34 @@ export function buildKaryawanNotifications(
   const rejectedSchedules = schedules.filter((s) => s.status === "rejected");
   const approvedSchedules = schedules.filter((s) => s.status === "approved");
   const pendingSchedules = schedules.filter((s) => s.status === "pending");
+
+  const approvedClaims = claims.filter((c) => c.status === "approved");
   const rejectedClaims = claims.filter((c) => c.status === "rejected");
   const claimedClaims = claims.filter((c) => c.status === "claimed");
+
+  const pendingConfirmations = currentUserId
+    ? claims.filter(
+        (c) =>
+          c.status === "pending" &&
+          Array.isArray(c.confirmations) &&
+          c.confirmations.some(
+            (conf) => conf.profile_id === currentUserId && conf.status === "pending"
+          )
+      )
+    : [];
+
+  const reviewedReports = reports.filter((r) => r.status === "reviewed");
+  const invalidReports = reports.filter((r) => r.status === "invalid");
 
   const badgeCount =
     invitedSchedules.length +
     rejectedSchedules.length +
     approvedSchedules.length +
-    rejectedClaims.length;
+    approvedClaims.length +
+    rejectedClaims.length +
+    pendingConfirmations.length +
+    reviewedReports.length +
+    invalidReports.length;
 
   const items: DerivedNotification[] = [
     ...invitedSchedules.map((s) => {
@@ -80,15 +101,6 @@ export function buildKaryawanNotifications(
       actionable: true,
       sortTime: toTimestamp(s.planned_start),
     })),
-    ...rejectedClaims.map((c) => ({
-      id: `clm-rej-${c.id}`,
-      kind: "claim" as const,
-      title: `Klaim ${c.claim_number} ditolak`,
-      subtitle: c.schedule?.title || "Pengeluaran umum",
-      to: "/karyawan/klaim-saya",
-      actionable: true,
-      sortTime: toTimestamp(c.reviewed_at || c.created_at),
-    })),
     ...approvedSchedules.map((s) => ({
       id: `sch-app-${s.id}`,
       kind: "report" as const,
@@ -97,6 +109,60 @@ export function buildKaryawanNotifications(
       to: "/karyawan/laporan-kerja",
       actionable: true,
       sortTime: toTimestamp(s.planned_start),
+    })),
+    ...reviewedReports.map((r) => ({
+      id: `rep-acc-${r.id}`,
+      kind: "report" as const,
+      title: `Work report di-ACC Direktur: ${r.schedule?.title || "Laporan kerja"}`,
+      subtitle: "Klaim biaya untuk jadwal ini kini terbuka",
+      to: "/karyawan/ajukan-klaim",
+      actionable: true,
+      sortTime: toTimestamp(r.updated_at || r.created_at),
+    })),
+    ...invalidReports.map((r) => ({
+      id: `rep-inv-${r.id}`,
+      kind: "report" as const,
+      title: `Work report tidak valid: ${r.schedule?.title || "Laporan kerja"}`,
+      subtitle: "Melewati batas 2 jam tanpa tindakan · Hubungi Direktur",
+      to: "/karyawan/laporan-kerja",
+      actionable: true,
+      sortTime: toTimestamp(r.auto_invalidated_at || r.updated_at || r.created_at),
+    })),
+    ...pendingConfirmations.map((c) => ({
+      id: `clm-cnf-${c.id}`,
+      kind: "claim" as const,
+      title: `Konfirmasi klaim tim ${c.claim_number}`,
+      subtitle: `${c.submitter?.full_name || "Rekan"} · ${formatRupiah(c.total_submitted)} · Sesuai/Sanggah`,
+      to: `/karyawan/klaim-saya?claimId=${encodeURIComponent(c.id)}`,
+      actionable: true,
+      sortTime: toTimestamp(c.created_at),
+    })),
+    ...approvedClaims.map((c) => ({
+      id: `clm-app-${c.id}`,
+      kind: "claim" as const,
+      title: `Klaim ${c.claim_number} disetujui (Siap Transfer)`,
+      subtitle: `${formatRupiah(c.total_approved)} · Menunggu pencairan Direktur`,
+      to: `/karyawan/klaim-saya?claimId=${encodeURIComponent(c.id)}`,
+      actionable: true,
+      sortTime: toTimestamp(c.reviewed_at || c.created_at),
+    })),
+    ...rejectedClaims.map((c) => ({
+      id: `clm-rej-${c.id}`,
+      kind: "claim" as const,
+      title: `Klaim ${c.claim_number} ditolak`,
+      subtitle: c.schedule?.title || "Pengeluaran umum",
+      to: `/karyawan/klaim-saya?claimId=${encodeURIComponent(c.id)}`,
+      actionable: true,
+      sortTime: toTimestamp(c.reviewed_at || c.created_at),
+    })),
+    ...claimedClaims.map((c) => ({
+      id: `clm-trf-${c.id}`,
+      kind: "transfer" as const,
+      title: `Klaim ${c.claim_number} sudah ditransfer`,
+      subtitle: `${formatRupiah(c.total_approved)} · Claimed`,
+      to: `/karyawan/klaim-saya?claimId=${encodeURIComponent(c.id)}`,
+      actionable: true,
+      sortTime: toTimestamp(c.transfer_at || c.created_at),
     })),
     ...pendingSchedules.map((s) => ({
       id: `sch-pen-${s.id}`,
@@ -107,15 +173,6 @@ export function buildKaryawanNotifications(
       actionable: false,
       sortTime: toTimestamp(s.planned_start),
     })),
-    ...claimedClaims.map((c) => ({
-      id: `clm-trf-${c.id}`,
-      kind: "transfer" as const,
-      title: `Klaim ${c.claim_number} sudah ditransfer`,
-      subtitle: `${formatRupiah(c.total_approved)} · Claimed`,
-      to: "/karyawan/klaim-saya",
-      actionable: false,
-      sortTime: toTimestamp(c.transfer_at || c.created_at),
-    })),
   ];
 
   items.sort((a, b) => {
@@ -125,7 +182,7 @@ export function buildKaryawanNotifications(
 
   return {
     badgeCount,
-    items: items.slice(0, 6),
+    items: items.slice(0, 12),
   };
 }
 
@@ -136,16 +193,42 @@ export function buildDirekturNotifications(
 ): NotificationSummary {
   const pendingSchedules = schedules.filter((s) => s.status === "pending");
   const pendingClaims = claims.filter((c) => c.status === "pending");
+  const disputedClaims = claims.filter(
+    (c) =>
+      c.status === "pending" &&
+      Array.isArray(c.confirmations) &&
+      c.confirmations.some((conf) => conf.status === "disputed")
+  );
   const approvedUnpaidClaims = claims.filter((c) => c.status === "approved");
   const submittedReports = reports.filter((r) => r.status === "submitted");
+  const invalidReports = reports.filter((r) => r.status === "invalid");
 
   const badgeCount =
     pendingSchedules.length +
     pendingClaims.length +
     approvedUnpaidClaims.length +
-    submittedReports.length;
+    submittedReports.length +
+    invalidReports.length;
 
   const items: DerivedNotification[] = [
+    ...disputedClaims.map((c) => ({
+      id: `dir-clm-disp-${c.id}`,
+      kind: "claim" as const,
+      title: `Klaim ${c.claim_number} disanggah rekan tim`,
+      subtitle: `${c.submitter?.full_name || "Karyawan"} · ${formatRupiah(c.total_submitted)}`,
+      to: `/direktur/klaim?claimId=${encodeURIComponent(c.id)}`,
+      actionable: true,
+      sortTime: toTimestamp(c.created_at) + 1000,
+    })),
+    ...invalidReports.map((r) => ({
+      id: `dir-rep-inv-${r.id}`,
+      kind: "report" as const,
+      title: "Work report tidak valid (lewat 2 jam)",
+      subtitle: `${r.submitter?.full_name || "Teknisi"} · ${r.schedule?.title || "Laporan kerja"}`,
+      to: "/direktur/laporan-tim",
+      actionable: true,
+      sortTime: toTimestamp(r.auto_invalidated_at || r.updated_at || r.created_at),
+    })),
     ...pendingSchedules.map((s) => ({
       id: `dir-sch-${s.id}`,
       kind: "schedule" as const,
@@ -188,6 +271,6 @@ export function buildDirekturNotifications(
 
   return {
     badgeCount,
-    items: items.slice(0, 6),
+    items: items.slice(0, 12),
   };
 }

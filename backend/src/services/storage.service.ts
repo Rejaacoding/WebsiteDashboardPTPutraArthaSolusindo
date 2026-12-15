@@ -128,6 +128,106 @@ export async function uploadPrivateFile(params: {
   };
 }
 
+async function isScheduleTeamMember(scheduleId: string, userId: string): Promise<boolean> {
+  const { data: schedule } = await supabase
+    .from("work_schedules")
+    .select("created_by")
+    .eq("id", scheduleId)
+    .maybeSingle();
+
+  if (schedule?.created_by === userId) return true;
+
+  const { data: participant } = await supabase
+    .from("schedule_participants")
+    .select("profile_id")
+    .eq("schedule_id", scheduleId)
+    .eq("profile_id", userId)
+    .maybeSingle();
+
+  return Boolean(participant);
+}
+
+async function isClaimParticipant(
+  claim: { id: string; submitted_by?: string | null; schedule_id?: string | null },
+  userId: string
+): Promise<boolean> {
+  if (claim.submitted_by === userId) return true;
+  if (claim.schedule_id && (await isScheduleTeamMember(claim.schedule_id, userId))) {
+    return true;
+  }
+
+  const { data: confirmation } = await supabase
+    .from("claim_confirmations")
+    .select("id")
+    .eq("claim_id", claim.id)
+    .eq("profile_id", userId)
+    .maybeSingle();
+  if (confirmation) return true;
+
+  const { data: paidItem } = await supabase
+    .from("claim_items")
+    .select("id")
+    .eq("claim_id", claim.id)
+    .eq("paid_by_profile_id", userId)
+    .limit(1)
+    .maybeSingle();
+
+  return Boolean(paidItem);
+}
+
+async function canEmployeeAccessReceiptOrReport(
+  userId: string,
+  objectPath: string
+): Promise<boolean> {
+  if (objectPath.startsWith(`${userId}/`)) return true;
+
+  // Cek foto/dokumen Work Report untuk rekan satu tim jadwal
+  const { data: reportByPhoto } = await supabase
+    .from("work_reports")
+    .select("schedule_id, submitted_by")
+    .contains("photo_paths", [objectPath])
+    .limit(1)
+    .maybeSingle();
+
+  const reportMatch =
+    reportByPhoto ||
+    (
+      await supabase
+        .from("work_reports")
+        .select("schedule_id, submitted_by")
+        .eq("document_path", objectPath)
+        .limit(1)
+        .maybeSingle()
+    ).data;
+
+  if (reportMatch) {
+    if (reportMatch.submitted_by === userId) return true;
+    if (reportMatch.schedule_id) {
+      return isScheduleTeamMember(reportMatch.schedule_id, userId);
+    }
+    return false;
+  }
+
+  // Cek struk klaim untuk anggota klaim bersama
+  const { data: claimItem } = await supabase
+    .from("claim_items")
+    .select("claim_id, paid_by_profile_id")
+    .eq("receipt_path", objectPath)
+    .limit(1)
+    .maybeSingle();
+
+  if (!claimItem) return false;
+  if (claimItem.paid_by_profile_id === userId) return true;
+
+  const { data: claim } = await supabase
+    .from("claims")
+    .select("id, submitted_by, schedule_id")
+    .eq("id", claimItem.claim_id)
+    .maybeSingle();
+
+  return claim ? isClaimParticipant(claim, userId) : false;
+}
+
 export async function getAuthorizedSignedUrl(
   userId: string,
   role: UserRole,
@@ -144,18 +244,20 @@ export async function getAuthorizedSignedUrl(
 
   if (role !== "direktur") {
     if (bucket === "receipts-and-reports") {
-      if (!objectPath.startsWith(`${userId}/`)) {
+      const allowed = await canEmployeeAccessReceiptOrReport(userId, objectPath);
+      if (!allowed) {
         return { error: "Anda tidak memiliki izin mengakses berkas ini.", code: 403 };
       }
     } else if (bucket === "transfer-proofs") {
-      const { data: claimOwner } = await supabase
+      const { data: claim } = await supabase
         .from("claims")
-        .select("id")
-        .eq("submitted_by", userId)
+        .select("id, submitted_by, schedule_id")
         .eq("transfer_proof_path", objectPath)
+        .limit(1)
         .maybeSingle();
 
-      if (!claimOwner) {
+      const allowed = claim ? await isClaimParticipant(claim, userId) : false;
+      if (!allowed) {
         return { error: "Anda tidak memiliki izin mengakses bukti transfer ini.", code: 403 };
       }
     }

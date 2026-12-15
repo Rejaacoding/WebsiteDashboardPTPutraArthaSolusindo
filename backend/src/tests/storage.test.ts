@@ -4,7 +4,19 @@ const storageMocks = vi.hoisted(() => ({
   upload: vi.fn(),
   createSignedUrl: vi.fn(),
   maybeSingle: vi.fn(),
+  from: vi.fn(),
 }));
+
+function makeQueryChain(resultPromise?: () => Promise<{ data: unknown }>) {
+  const chain: Record<string, unknown> = {};
+  const self = () => chain;
+  chain.select = vi.fn(self);
+  chain.eq = vi.fn(self);
+  chain.contains = vi.fn(self);
+  chain.limit = vi.fn(self);
+  chain.maybeSingle = vi.fn(() => (resultPromise ? resultPromise() : storageMocks.maybeSingle()));
+  return chain;
+}
 
 vi.mock("../config/supabase", () => ({
   supabase: {
@@ -14,15 +26,7 @@ vi.mock("../config/supabase", () => ({
         createSignedUrl: storageMocks.createSignedUrl,
       })),
     },
-    from: vi.fn(() => ({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            maybeSingle: storageMocks.maybeSingle,
-          })),
-        })),
-      })),
-    })),
+    from: (...args: unknown[]) => storageMocks.from(...args),
   },
 }));
 
@@ -42,6 +46,8 @@ describe("Private Storage Security & Signed URLs (AC-5)", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    storageMocks.maybeSingle.mockResolvedValue({ data: null });
+    storageMocks.from.mockImplementation(() => makeQueryChain());
   });
 
   it("mendeteksi signature JPEG, PNG, WEBP, dan PDF secara akurat", () => {
@@ -131,7 +137,7 @@ describe("Private Storage Security & Signed URLs (AC-5)", () => {
     expect(res.data?.signed_url).toBe("https://storage.local/signed-123");
   });
 
-  it("menolak path traversal dan akses lintas pengguna pada bucket privat", async () => {
+  it("menolak path traversal dan akses lintas pengguna di luar tim pada bucket privat", async () => {
     const traversal = await getAuthorizedSignedUrl(
       "user-1",
       "karyawan",
@@ -148,7 +154,6 @@ describe("Private Storage Security & Signed URLs (AC-5)", () => {
     );
     expect(crossUserReport.code).toBe(403);
 
-    storageMocks.maybeSingle.mockResolvedValue({ data: null });
     const crossUserTransfer = await getAuthorizedSignedUrl(
       "user-1",
       "karyawan",
@@ -158,18 +163,73 @@ describe("Private Storage Security & Signed URLs (AC-5)", () => {
     expect(crossUserTransfer.code).toBe(403);
   });
 
-  it("mengizinkan Direktur membuka berkas privat via signed URL", async () => {
+  it("mengizinkan rekan satu tim jadwal membuka foto Work Report milik kontributor lain", async () => {
+    storageMocks.from.mockImplementation((table: string) => {
+      if (table === "work_reports") {
+        return makeQueryChain(async () => ({
+          data: { schedule_id: "sch-1", submitted_by: "user-adit" },
+        }));
+      }
+      if (table === "work_schedules") {
+        return makeQueryChain(async () => ({
+          data: { created_by: "user-adit" },
+        }));
+      }
+      if (table === "schedule_participants") {
+        return makeQueryChain(async () => ({
+          data: { profile_id: "user-damar" },
+        }));
+      }
+      return makeQueryChain(async () => ({ data: null }));
+    });
     storageMocks.createSignedUrl.mockResolvedValue({
-      data: { signedUrl: "https://storage.local/signed-dir" },
+      data: { signedUrl: "https://storage.local/team-report-photo" },
       error: null,
     });
 
     const res = await getAuthorizedSignedUrl(
-      "dir-1",
-      "direktur",
+      "user-damar",
+      "karyawan",
       "receipts-and-reports",
-      "user-2/reports/foto.png"
+      "user-adit/reports/flowchart.jpg"
     );
-    expect(res.data?.signed_url).toBe("https://storage.local/signed-dir");
+
+    expect(res.error).toBeUndefined();
+    expect(res.data?.signed_url).toBe("https://storage.local/team-report-photo");
+  });
+
+  it("mengizinkan rekan satu tim klaim bersama membuka bukti transfer dari Direktur", async () => {
+    storageMocks.from.mockImplementation((table: string) => {
+      if (table === "claims") {
+        return makeQueryChain(async () => ({
+          data: { id: "clm-1", submitted_by: "user-adit", schedule_id: "sch-1" },
+        }));
+      }
+      if (table === "work_schedules") {
+        return makeQueryChain(async () => ({
+          data: { created_by: "user-adit" },
+        }));
+      }
+      if (table === "schedule_participants") {
+        return makeQueryChain(async () => ({
+          data: { profile_id: "user-izzani" },
+        }));
+      }
+      return makeQueryChain(async () => ({ data: null }));
+    });
+    storageMocks.createSignedUrl.mockResolvedValue({
+      data: { signedUrl: "https://storage.local/team-transfer-proof" },
+      error: null,
+    });
+
+    const res = await getAuthorizedSignedUrl(
+      "user-izzani",
+      "karyawan",
+      "transfer-proofs",
+      "dir-1/transfers/bukti-tim.png"
+    );
+
+    expect(res.error).toBeUndefined();
+    expect(res.data?.signed_url).toBe("https://storage.local/team-transfer-proof");
   });
 });

@@ -77,6 +77,11 @@ export function PrivateThumbnailGrid({
             ? { status: "ready", url: signedUrl }
             : { status: "error", url: null },
         }));
+      } catch {
+        setEntries((prev) => ({
+          ...prev,
+          [path]: { status: "error", url: null },
+        }));
       } finally {
         inFlightRef.current.delete(cacheKey);
       }

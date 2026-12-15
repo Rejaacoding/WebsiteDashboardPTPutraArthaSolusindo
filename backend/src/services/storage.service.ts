@@ -181,24 +181,45 @@ async function canEmployeeAccessReceiptOrReport(
 ): Promise<boolean> {
   if (objectPath.startsWith(`${userId}/`)) return true;
 
-  // Cek foto/dokumen Work Report untuk rekan satu tim jadwal
+  const basename = objectPath.split("/").pop() || "";
+
+  // Cari Work Report yang memuat path persis atau berakhiran nama berkas yang sama
   const { data: reportByPhoto } = await supabase
     .from("work_reports")
-    .select("schedule_id, submitted_by")
+    .select("schedule_id, submitted_by, photo_paths, document_path")
     .contains("photo_paths", [objectPath])
     .limit(1)
     .maybeSingle();
 
-  const reportMatch =
-    reportByPhoto ||
-    (
-      await supabase
-        .from("work_reports")
-        .select("schedule_id, submitted_by")
-        .eq("document_path", objectPath)
-        .limit(1)
-        .maybeSingle()
-    ).data;
+  let reportMatch = reportByPhoto;
+
+  if (!reportMatch) {
+    const { data: reportByDoc } = await supabase
+      .from("work_reports")
+      .select("schedule_id, submitted_by, photo_paths, document_path")
+      .eq("document_path", objectPath)
+      .limit(1)
+      .maybeSingle();
+    reportMatch = reportByDoc;
+  }
+
+  if (!reportMatch && basename) {
+    const { data: recentReports } = await supabase
+      .from("work_reports")
+      .select("schedule_id, submitted_by, photo_paths, document_path")
+      .limit(100);
+
+    if (Array.isArray(recentReports)) {
+      reportMatch = recentReports.find((row) => {
+        const photos = Array.isArray(row.photo_paths) ? row.photo_paths : [];
+        return (
+          photos.some((p: string) => p === objectPath || p.endsWith(`/${basename}`)) ||
+          row.document_path === objectPath ||
+          (typeof row.document_path === "string" && row.document_path.endsWith(`/${basename}`))
+        );
+      }) || null;
+    }
+  }
 
   if (reportMatch) {
     if (reportMatch.submitted_by === userId) return true;
@@ -208,7 +229,6 @@ async function canEmployeeAccessReceiptOrReport(
     return false;
   }
 
-  // Cek struk klaim untuk anggota klaim bersama
   const { data: claimItem } = await supabase
     .from("claim_items")
     .select("claim_id, paid_by_profile_id")

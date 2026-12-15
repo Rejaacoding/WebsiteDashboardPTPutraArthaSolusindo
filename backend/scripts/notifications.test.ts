@@ -1,3 +1,4 @@
+import { getWibGreeting } from "../../frontend/src/lib/date";
 import { describe, expect, it } from "vitest";
 import {
   buildDirekturNotifications,
@@ -48,5 +49,18 @@ describe("Notifikasi Lintas Peran (Karyawan & Direktur)", () => {
     expect(titles.some((t) => t.includes("Pengajuan jadwal baru"))).toBe(true);
     expect(titles.some((t) => t.includes("Klaim baru"))).toBe(true);
     expect(titles.some((t) => t.includes("Siap ditransfer"))).toBe(true);
+  });
+});
+
+describe("Akurasi Sapaan Waktu WIB (getWibGreeting)", () => {
+  it("memetakan Pagi (04-11), Siang (12-14), Sore (15-17), dan Malam (18-03) secara akurat", () => {
+    expect(getWibGreeting(new Date("2026-12-15T04:00:00+07:00"))).toBe("Selamat pagi");
+    expect(getWibGreeting(new Date("2026-12-15T11:59:00+07:00"))).toBe("Selamat pagi");
+    expect(getWibGreeting(new Date("2026-12-15T12:00:00+07:00"))).toBe("Selamat siang");
+    expect(getWibGreeting(new Date("2026-12-15T14:59:00+07:00"))).toBe("Selamat siang");
+    expect(getWibGreeting(new Date("2026-12-15T15:00:00+07:00"))).toBe("Selamat sore");
+    expect(getWibGreeting(new Date("2026-12-15T17:59:00+07:00"))).toBe("Selamat sore");
+    expect(getWibGreeting(new Date("2026-12-15T18:00:00+07:00"))).toBe("Selamat malam");
+    expect(getWibGreeting(new Date("2026-12-15T03:00:00+07:00"))).toBe("Selamat malam");
   });
 });

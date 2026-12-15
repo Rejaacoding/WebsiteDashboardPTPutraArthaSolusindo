@@ -1,3 +1,4 @@
+import { clearFormDraft, loadFormDraft, saveFormDraft } from "../../lib/activityPersistence";
 import {
   useCallback,
   useEffect,
@@ -77,7 +78,7 @@ function formatAvailabilityLabel(emp?: EmployeeOption | null): string {
   return base;
 }
 
-type FieldErrorKey = "title" | "clientLocation" | "plannedStart" | "plannedEnd";
+type FieldErrorKey = "title" | "clientLocation" | "plannedStart" | "plannedEnd" | "description";
 
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
 const DAY_INITIAL = ["S", "S", "R", "K", "J", "S", "M"];
@@ -286,6 +287,48 @@ export function AjukanJadwalPage() {
     []
   );
   const [pickerOpen, setPickerOpen] = useState(false);
+  const scheduleDraftKey = `pas_draft_schedule_${currentUser.id}`;
+  const [draftHydrated, setDraftHydrated] = useState(false);
+
+  useEffect(() => {
+    const saved = loadFormDraft<{
+      title?: string;
+      clientLocation?: string;
+      category?: string;
+      plannedStart?: string;
+      plannedEnd?: string;
+      description?: string;
+      selectedParticipants?: string[];
+    }>(scheduleDraftKey);
+    if (saved && !title && !clientLocation && !description) {
+      if (saved.title) setTitle(saved.title);
+      if (saved.clientLocation) setClientLocation(saved.clientLocation);
+      if (saved.category) setCategory(saved.category);
+      if (saved.plannedStart) setPlannedStart(saved.plannedStart);
+      if (saved.plannedEnd) setPlannedEnd(saved.plannedEnd);
+      if (saved.description) setDescription(saved.description);
+      if (Array.isArray(saved.selectedParticipants)) setSelectedParticipants(saved.selectedParticipants);
+    }
+    setDraftHydrated(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scheduleDraftKey]);
+
+  useEffect(() => {
+    if (!draftHydrated) return;
+    if (!title && !clientLocation && !plannedStart && !plannedEnd && !description && selectedParticipants.length === 0) {
+      clearFormDraft(scheduleDraftKey);
+      return;
+    }
+    saveFormDraft(scheduleDraftKey, {
+      title,
+      clientLocation,
+      category,
+      plannedStart,
+      plannedEnd,
+      description,
+      selectedParticipants,
+    });
+  }, [draftHydrated, scheduleDraftKey, title, clientLocation, category, plannedStart, plannedEnd, description, selectedParticipants]);
 
   const [fieldErrors, setFieldErrors] = useState<
     Partial<Record<FieldErrorKey, string>>
@@ -519,6 +562,9 @@ export function AjukanJadwalPage() {
         "Waktu selesai rencana harus lebih akhir daripada waktu mulai.";
     }
 
+    if (!description.trim() || description.trim().length < 5) {
+      next.description = "Deskripsi pekerjaan wajib diisi minimal 5 karakter.";
+    }
     setFieldErrors(next);
     return Object.keys(next).length === 0;
   }
@@ -612,6 +658,7 @@ export function AjukanJadwalPage() {
         }),
       });
       setConfirmModal("none");
+      clearFormDraft(scheduleDraftKey);
       window.dispatchEvent(new Event("pas:data-updated"));
       navigate("/karyawan/kalender");
     } catch (err) {
@@ -877,16 +924,19 @@ export function AjukanJadwalPage() {
               htmlFor="sched-desc"
               className="block text-xs font-bold text-ink"
             >
-              Deskripsi pekerjaan (opsional)
+              Deskripsi pekerjaan *
             </label>
             <textarea
               id="sched-desc"
               rows={3}
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              onChange={(e) => { setDescription(e.target.value); clearFieldError("description"); }}
               placeholder="Rincian perangkat, kebutuhan kabel, atau kontak PIC klien..."
               className="mt-1.5 w-full rounded-[12px] border border-ctrl-border bg-field px-3.5 py-2.5 text-sm text-ink placeholder:text-placeholder focus:border-pr focus:outline-none"
             />
+            {fieldErrors.description && (
+              <p role="alert" className="mt-1 text-xs font-semibold text-nt">{fieldErrors.description}</p>
+            )}
           </div>
 
           <div>

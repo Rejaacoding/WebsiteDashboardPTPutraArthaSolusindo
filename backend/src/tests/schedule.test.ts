@@ -88,9 +88,11 @@ describe("Schedule Service - Unit Tests Lengkap (W1, W2, W4, W8, W11)", () => {
         category: "Instalasi",
         planned_start: "2027-06-15T09:00:00+07:00",
         planned_end: "2027-06-15T14:00:00+07:00",
+        description: "Instalasi kabel LAN dan access point ruang server",
         participant_ids: [validUuid1],
       });
       expect(err).toBeNull();
+      expect(validateSchedulePayload({ title: "A", client_location: "B", category: "Instalasi", planned_start: "2027-06-15T09:00:00+07:00", planned_end: "2027-06-15T12:00:00+07:00", description: "" })).toContain("Deskripsi pekerjaan wajib");
     });
 
     it("menolak kolom wajib kosong, format tanggal salah, jam terbalik, dan UUID tidak valid", () => {

@@ -1,3 +1,4 @@
+import { clearFormDraft, loadFormDraft, saveFormDraft } from "../../lib/activityPersistence";
 import {
   useCallback,
   useEffect,
@@ -239,6 +240,35 @@ export function AjukanKlaimPage() {
 
   const [claimLockModalOpen, setClaimLockModalOpen] = useState(false);
   const [confirmSelfClaimOpen, setConfirmSelfClaimOpen] = useState(false);
+  const claimDraftKey = `pas_draft_claim_${user.id}`;
+  const [claimDraftReady, setClaimDraftReady] = useState(false);
+
+  useEffect(() => {
+    if (!revisingClaim) {
+      const saved = loadFormDraft<{ scheduleId?: string; items?: DraftItem[] }>(claimDraftKey);
+      if (saved) {
+        if (typeof saved.scheduleId === "string") setScheduleId(saved.scheduleId);
+        if (Array.isArray(saved.items) && saved.items.length > 0) setItems(saved.items);
+      }
+    }
+    setClaimDraftReady(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [claimDraftKey]);
+
+  useEffect(() => {
+    if (!claimDraftReady || revisingClaim) return;
+    const isBlank =
+      !scheduleId &&
+      items.length === 1 &&
+      !items[0].amount &&
+      !items[0].description &&
+      !items[0].receipt_path;
+    if (isBlank) {
+      clearFormDraft(claimDraftKey);
+      return;
+    }
+    saveFormDraft(claimDraftKey, { scheduleId, items });
+  }, [claimDraftReady, revisingClaim, claimDraftKey, scheduleId, items]);
 
   const teamMembers = useMemo(() => {
     if (!selectedSchedule) return [];
@@ -381,6 +411,7 @@ export function AjukanKlaimPage() {
           body: JSON.stringify(payload),
         });
       }
+      clearFormDraft(claimDraftKey);
       window.dispatchEvent(new Event("pas:data-updated"));
       navigate("/karyawan/klaim-saya");
     } catch (err) {
@@ -404,6 +435,11 @@ export function AjukanKlaimPage() {
     const hasAnyItemError = itemValidationErrors.some(
       (err) => Object.keys(err).length > 0
     );
+    const hasAnyReceipt = items.some((it) => Boolean(it.receipt_path?.trim()));
+    if (!hasAnyReceipt) {
+      setErrorMessage("Minimal 1 bukti struk wajib diunggah sebagai bukti pengajuan klaim.");
+      return;
+    }
     if (items.length === 0 || hasAnyItemError) {
       setErrorMessage(
         "Periksa kembali rincian item biaya yang ditandai merah sebelum mengirim."
@@ -787,7 +823,7 @@ export function AjukanKlaimPage() {
 
                       <div>
                         <span className="block text-xs font-bold text-ink">
-                          Bukti struk (opsional, maks 3 MB)
+                          Bukti struk * (wajib minimal 1 struk, maks 3 MB)
                         </span>
                         <input
                           id={`receipt-${idx}`}

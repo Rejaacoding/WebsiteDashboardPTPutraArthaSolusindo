@@ -1,3 +1,4 @@
+import { getWibGreeting } from "../../lib/date";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -224,17 +225,6 @@ function extractFilename(path: string): string {
 
 type ScheduleTabKey = "today" | "week" | "pending";
 
-function getWibGreeting(): string {
-  const hourStr = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Jakarta",
-    hour: "2-digit",
-    hour12: false,
-  }).format(new Date());
-  const hour = Number.parseInt(hourStr, 10);
-  if (hour >= 4 && hour <= 10) return "Selamat pagi";
-  if (hour >= 11 && hour <= 17) return "Selamat siang";
-  return "Selamat malam";
-}
 export function DashboardKaryawanPage() {
   const user = useCurrentUser();
   const navigate = useNavigate();

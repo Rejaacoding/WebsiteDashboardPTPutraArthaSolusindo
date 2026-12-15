@@ -69,6 +69,10 @@ export function validateSchedulePayload(input: Partial<CreateScheduleInput>): st
     }
   }
 
+  if (!input.description?.trim() || input.description.trim().length < 5) {
+    return "Deskripsi pekerjaan wajib diisi minimal 5 karakter.";
+  }
+
   return null;
 }
 

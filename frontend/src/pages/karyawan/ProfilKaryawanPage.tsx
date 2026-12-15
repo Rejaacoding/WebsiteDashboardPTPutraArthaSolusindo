@@ -286,7 +286,7 @@ export function ProfilKaryawanPage({
   return (
     <div className="mx-auto max-w-2xl space-y-5 pb-8">
       <PageHeader
-        title="Profil & Rekening Pencairan"
+        title="Edit Profile & Rekening"
         subtitle="Lengkapi data rekening bank agar pencairan klaim biaya operasional berjalan lancar."
         mascot="m1"
       />

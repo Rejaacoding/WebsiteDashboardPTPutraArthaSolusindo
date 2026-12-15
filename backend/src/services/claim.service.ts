@@ -52,6 +52,11 @@ export function validateClaimPayload(input: Partial<CreateClaimInput>): string |
     }
   }
 
+  const hasAnyReceipt = input.items.some((item) => Boolean(item?.receipt_path?.trim()));
+  if (!hasAnyReceipt) {
+    return "Minimal 1 bukti struk wajib dilampirkan untuk mengajukan klaim.";
+  }
+
   return null;
 }
 

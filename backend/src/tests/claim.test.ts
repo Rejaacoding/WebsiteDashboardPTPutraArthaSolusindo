@@ -79,6 +79,7 @@ describe("Multi-Item Expense Claims Service & Validation (AC-3 & AC-4)", () => {
       expect(
         validateClaimPayload({ items: [{ ...validItem, description: "ab" }] })
       ).toContain("minimal 3 karakter");
+      expect(validateClaimPayload({ items: [{ ...validItem, receipt_path: null }] })).toContain("Minimal 1 bukti struk wajib");
       expect(validateClaimPayload({ schedule_id: validScheduleId, items: [validItem] })).toBeNull();
     });
 

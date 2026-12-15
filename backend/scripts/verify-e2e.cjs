@@ -136,7 +136,7 @@ function assert(cond, msg) {
       method: "POST",
       token: empToken,
       body: {
-        title: "[QA-VERIFY] Instalasi Access Point",
+        title: "[QA-VERIFY] Instalasi Access Point", description: "Verifikasi otomatis alur kerja operasional kantor",
         client_location: "Sidoarjo QA",
         category: "Instalasi",
         planned_start: startTodayIso,
@@ -154,7 +154,7 @@ function assert(cond, msg) {
       method: "PUT",
       token: empToken,
       body: {
-        title: "[QA-VERIFY] Instalasi Access Point Revisi",
+        title: "[QA-VERIFY] Instalasi Access Point Revisi", description: "Verifikasi otomatis alur kerja operasional kantor",
         client_location: "Sidoarjo QA",
         category: "Instalasi",
         planned_start: startTodayIso,
@@ -302,8 +302,13 @@ function assert(cond, msg) {
     if (created.claimId) {
       const { error } = await sb.from("claims").delete().eq("id", created.claimId);
       if (error) {
-        claimDeleted = false;
-        console.log("(Info) Klaim uji terkunci oleh trigger DB (AC-4 aktif). Berkas klaim dibiarkan utuh.");
+        const { error: rpcErr } = await sb.rpc("cleanup_qa_verify_records");
+        if (rpcErr) {
+          claimDeleted = false;
+          console.log("(Info) Cleanup RPC belum tersedia; klaim uji terkunci oleh trigger DB (AC-4 aktif).");
+        } else {
+          console.log("(Info) Sisa data [QA-VERIFY] dibersihkan tuntas via RPC.");
+        }
       }
     }
     if (created.reportId) await sb.from("work_reports").delete().eq("id", created.reportId);

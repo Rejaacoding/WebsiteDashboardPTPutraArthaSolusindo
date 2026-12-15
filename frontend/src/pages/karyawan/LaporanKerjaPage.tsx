@@ -1,3 +1,4 @@
+import { clearFormDraft, loadFormDraft, saveFormDraft } from "../../lib/activityPersistence";
 import {
   useCallback,
   useEffect,
@@ -154,6 +155,48 @@ export function LaporanKerjaPage() {
   const [submittedTitle, setSubmittedTitle] = useState<string | null>(null);
   const [lockedAlert, setLockedAlert] = useState<WorkScheduleItem | null>(null);
   const [duplicateReportInfo, setDuplicateReportInfo] = useState<{ title: string; message: string } | null>(null);
+  const reportDraftKey = "pas_draft_work_report";
+  const [reportDraftReady, setReportDraftReady] = useState(false);
+
+  useEffect(() => {
+    const saved = loadFormDraft<{
+      selectedScheduleId?: string;
+      summary?: string;
+      resultStatus?: "tuntas" | "sebagian" | "perlu_kunjungan_ulang";
+      technicalNotes?: string;
+      issuesFound?: string;
+      photoPaths?: string[];
+      documentPath?: string | null;
+    }>(reportDraftKey);
+    if (saved) {
+      if (saved.selectedScheduleId) setSelectedScheduleId(saved.selectedScheduleId);
+      if (saved.summary) setSummary(saved.summary);
+      if (saved.resultStatus) setResultStatus(saved.resultStatus);
+      if (saved.technicalNotes) setTechnicalNotes(saved.technicalNotes);
+      if (saved.issuesFound) setIssuesFound(saved.issuesFound);
+      if (Array.isArray(saved.photoPaths)) setPhotoPaths(saved.photoPaths);
+      if (saved.documentPath !== undefined) setDocumentPath(saved.documentPath);
+    }
+    setReportDraftReady(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!reportDraftReady) return;
+    if (!summary && !technicalNotes && !issuesFound && photoPaths.length === 0 && !documentPath) {
+      clearFormDraft(reportDraftKey);
+      return;
+    }
+    saveFormDraft(reportDraftKey, {
+      selectedScheduleId,
+      summary,
+      resultStatus,
+      technicalNotes,
+      issuesFound,
+      photoPaths,
+      documentPath,
+    });
+  }, [reportDraftReady, selectedScheduleId, summary, resultStatus, technicalNotes, issuesFound, photoPaths, documentPath]);
   const [notifPermission, setNotifPermission] = useState<NotificationPermission | "unsupported">(() => (
     typeof window !== "undefined" && "Notification" in window ? Notification.permission : "unsupported"
   ));
@@ -490,6 +533,7 @@ const selectedScheduleObj = useMemo(
         setIssuesFound("");
         setPhotoPaths([]);
         setDocumentPath(null);
+        clearFormDraft(reportDraftKey);
         setSubmittedTitle(capturedTitle);
       } else {
         setSuccessMessage(res.message);

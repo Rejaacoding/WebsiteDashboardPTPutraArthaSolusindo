@@ -1,3 +1,4 @@
+import { getCookie, setCookie } from "../../lib/activityPersistence";
 import {
   createContext,
   useCallback,
@@ -157,7 +158,7 @@ export function AppShell({
   children: ReactNode;
 }) {
   const location = useLocation();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => getCookie("pas_sidebar_collapsed") === "1");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [invitePopup, setInvitePopup] = useState<InvitePopupData | null>(null);
@@ -619,7 +620,7 @@ export function AppShell({
             aria-controls="sidebar-nav"
             aria-label={collapsed ? "Buka sidebar" : "Ciutkan sidebar"}
             title={collapsed ? "Buka sidebar" : "Ciutkan sidebar"}
-            onClick={() => setCollapsed((prev) => !prev)}
+            onClick={() => setCollapsed((prev) => { const next = !prev; setCookie("pas_sidebar_collapsed", next ? "1" : "0"); return next; })}
             className="absolute -right-[16px] top-[34px] z-30 hidden h-[30px] w-[30px] items-center justify-center rounded-full border border-ctrl-border bg-card text-ink shadow-md transition-all duration-[250ms] hover:bg-soft lg:inline-flex"
           >
             <ChevronLeft

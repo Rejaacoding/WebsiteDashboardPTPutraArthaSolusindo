@@ -1,0 +1,33 @@
+{
+  "id": "/",
+  "name": "Kantor PT Putra Artha Solusindo",
+  "short_name": "Kantor PT PAS",
+  "description": "Dashboard Operasional Jadwal Kerja, Work Report, dan Klaim PT Putra Artha Solusindo",
+  "lang": "id",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#F97316",
+  "background_color": "#FFF9F2",
+  "icons": [
+    {
+      "src": "/brand/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

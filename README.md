@@ -2,8 +2,8 @@
 
 Aplikasi dashboard manajemen operasional internal berbasis web untuk **PT Putra Artha Solusindo**. Sistem ini menghubungkan tim lapangan (teknisi, presales, administrasi, dan magang) dengan Direktur dalam satu alur kerja terpadu: penjadwalan kerja, pencatatan jam aktual, laporan lapangan (Work Report), serta pengajuan dan pencairan klaim biaya.
 
-
 ## Tujuan dan Alur Bisnis Operasional
+
 1. **Visibilitas Ketersediaan Tim (W1, W2, W8, W11):** Karyawan mengajukan jadwal kerja sebagai konsep sementara (`draft`) atau kirim persetujuan (`pending`) dengan cek bentrok otomatis. Direktur (Mas Hanif dan Mas Topan) menyetujui atau menolak (wajib disertai alasan agar dapat direvisi dan dikirim ulang). Jadwal yang disetujui tampil di Kalender Karyawan dan Kalender Tim untuk memantau beban kerja seluruh personel.
 2. **Pencatatan Selesai Aktual & Laporan Lapangan (W4, W5):** Setelah pekerjaan selesai, karyawan mencatat jam selesai aktual beserta alasan perubahan jika berbeda dari rencana. Setelah W4 selesai, formulir Work Report terbuka dengan kewajiban melampirkan minimal 1 foto dokumentasi lapangan privat dan opsional berita acara PDF.
 3. **Klaim Biaya & Konfirmasi Transfer (W6, W7, W9, W10):** Karyawan mengajukan klaim multi-item beserta foto struk/nota privat dan rekening bank tujuan (nomor otomatis `KLM-YYYY-XXXX`). Direktur meninjau dan mencentang item yang disetujui secara parsial (total dihitung ulang di server), lalu mengunggah bukti transfer. Setelah berstatus `claimed`, data klaim terkunci permanen oleh validasi server dan trigger basis data.
@@ -11,12 +11,14 @@ Aplikasi dashboard manajemen operasional internal berbasis web untuk **PT Putra 
 5. **Modul Cuti (W3):** Sengaja ditunda sesuai arahan manajemen dan tidak ditampilkan di antarmuka hingga kebijakan jatah cuti ditetapkan.
 
 ## Alamat Akses dan Dokumentasi Layanan
+
 - **Frontend Produksi:** https://kantorptpas.vercel.app
 - **Backend API Produksi (Region `sin1` Singapura):** https://pas-dashboard-backend.vercel.app
 - **Dokumentasi Swagger Interaktif:** https://pas-dashboard-backend.vercel.app/api-docs
 - **Spesifikasi Impor Postman:** `docs/postman/openapi-spec.json`
 
 ## Stack Teknologi dan Struktur Repositori
+
 - **Frontend (`frontend/`):** React, TypeScript, Vite v8, Tailwind CSS, React Router DOM, Lucide React, dengan pemecahan bundel per rute (`React.lazy`).
 - **Backend (`backend/`):** Node.js, Express, TypeScript, JWT (sesi 7 hari), validasi *magic bytes* berkas privat, rate limiting login, dan Vitest untuk pengujian unit.
 - **Data & Penyimpanan:** Supabase PostgreSQL beserta bucket privat `receipts-and-reports` dan `transfer-proofs` (diakses via Signed URL sementara).
@@ -27,7 +29,8 @@ Aplikasi dashboard manajemen operasional internal berbasis web untuk **PT Putra 
   - `docs/specs/` — Spesifikasi tampilan antarmuka.
 - **Otomasi (`.github/workflows/`):** Pemeriksaan tipe TypeScript, kompilasi produksi, dan pengujian unit otomatis pada setiap pembaruan.
 
-## Status Verifikasi Kualitas & Keamanan 
+## Status Verifikasi Kualitas & Keamanan
+
 | Pengujian / Pemeriksaan | Hasil Terukur |
 | :--- | :--- |
 | Build Produksi (`npm run build`) | Lulus 0 error (`tsc` backend + `tsc -b && vite build` frontend) |
@@ -38,6 +41,7 @@ Aplikasi dashboard manajemen operasional internal berbasis web untuk **PT Putra 
 | Bundel Awal Frontend | Turun dari 576,14 kB (146,09 kB gzip) menjadi ~284 kB (~90 kB gzip) |
 
 ## Daftar Akun Terdaftar
+
 Kata sandi akun uji tersedia langsung pada dropdown **Akun Simulasi Pengembangan** di halaman masuk aplikasi dan tidak disimpan di repositori.
 
 | Email | Peran | Jabatan |
@@ -51,6 +55,7 @@ Kata sandi akun uji tersedia langsung pada dropdown **Akun Simulasi Pengembangan
 | `reza@pas.local` | Karyawan | Magang |
 
 ## Perintah Pengembangan dan Verifikasi (Dari Root Proyek)
+
 | Perintah | Fungsi |
 | :--- | :--- |
 | `npm run dev:backend` | Menjalankan server backend secara lokal |
@@ -62,9 +67,11 @@ Kata sandi akun uji tersedia langsung pada dropdown **Akun Simulasi Pengembangan
 | `npm run audit:prod` | Memeriksa keamanan dependensi produksi backend dan frontend |
 
 ## Riwayat Perubahan
+
 Lihat catatan rilis lengkap per versi pada [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Pembaruan v1.2.1 (Operasional & UI/UX Produksi)
+
 - **Aturan Ketat Jadwal & Laporan (WIB):** Menolak pengajuan jadwal tanggal lampau (*anti-backdate* WIB), mengunci tombol `Tandai pekerjaan selesai` (W4) hingga jam `planned_end` tercapai, mengunci `Work Report` hingga pekerjaan selesai, serta menambahkan konfirmasi saat mengajukan jadwal di hari libur (Sabtu/Minggu).
 - **Halaman Masuk Produksi:** Desain ilustrasi maskot terpusat untuk desktop dan mobile dengan identitas 2 baris `PT PUTRA ARTHA / SOLUSINDO` serta menghapus panel akun simulasi.
 - **Dashboard, Kalender, & Notifikasi Rekan Kerja:** Kartu `Tugas hari ini` dengan centang otomatis untuk pekerjaan selesai, tautan `Lihat semua` ke tab `Agenda`, jam WIB real-time, empty-state global `Tidak ada jadwal` di Kalender Tim, serta notifikasi & pop-up ajakan rekan kerja khusus karyawan.
@@ -72,39 +79,22 @@ Lihat catatan rilis lengkap per versi pada [`CHANGELOG.md`](CHANGELOG.md).
 - **Navigasi Mobile & Profil Lengkap:** Bottom navigation *Minimal Clean* (ikon rumah untuk Beranda, header tetap `PT PUTRA ARTHA SOLUSINDO`), pop-up akun mobile bersih, pop-up tombol `Lainnya` terpisah untuk Direktur, rute profil lengkap Direktur (`/direktur/profil`), serta avatar maskot sesuai peran + unggah foto profil custom.
 
 ## Audit Kesiapan Operasional & Review Teknis
+
 - **Build & Unit Test:** `npm run build` (0 error) dan `npm run test:coverage` (**56/56 lulus** pada 7 file uji; layanan inti jadwal, klaim, storage, dan middleware di atas 85%).
 - **Verifikasi E2E Produksi:** `npm run verify:e2e` lulus **8/8 alur non-cuti** di `https://kantorptpas.vercel.app` (autentikasi, upload privat + validasi magic bytes + signed URL, siklus jadwal W2, W4-W5 work report, klaim multi-item W6-W10, hingga ringkasan eksekutif Direktur).
 - **Keamanan & Performa:** 6/6 Security Headers aktif di frontend produksi, 0 kerentanan pada frontend, 0 kerentanan high/critical pada backend (3 temuan moderate *non-reachable* pada `swagger-jsdoc` didokumentasikan tanpa `--force`), serta ukuran bundle utama **90.66 KB gzip** dengan *route-level code splitting*.
 - **Kerapian Repositori:** Folder tooling lokal (`.agents/`, `skills-lock.json`), folder aset mentah, serta `coverage/` di-ignore; artifact `swagger.d.ts.map` dan gambar mentah 1.9 MB yang tidak terpakai telah dibersihkan; seluruh endpoint termasuk `/api/auth/avatar` terdokumentasi di `/api-docs`.
 - **Jalur Multi-Hari Terpadu & Grid Bersih Kalender Kerja (KalenderKaryawanPage):** Menghapus blok latar oranye transparan pada kolom hari ini serta garis merah indikator jam, menggabungkan jadwal lebih dari 1 hari ke dalam jalur *spanning* utuh bertingkat di bawah header hari, dan merapikan tipografi kartu jadwal harian berdampingan agar bebas pemotongan.
-- **Kalender 24 Jam, Kalender Rekan Kerja, Notifikasi Modern, & Status Aktivitas:** Memperluas Kalender Kerja Karyawan menjadi 24 jam penuh ( 6:00-06:00 WIB) dengan jalur *Lanjut hari* anti-tumpuk, menambahkan pemilih Kalender Rekan Kerja serta penahanan keras bentrok (409 Conflict) berbasis PanicAlertModal (/brand/maskotpanik-v2.png) dengan aksi hubungi rekan, menyeragamkan kunci Work Report dikunci (desktop & mobile), menghadirkan modal Status Aktivitas di Profil & Sidebar, mengunci sidebar desktop (lg:fixed), serta menerapkan notifikasi pop-up modern (top-banner geser di mobile, pojok kanan atas ala macOS di desktop, auto-dismiss 6 detik) untuk seluruh akun Karyawan dan Direktur.
+- **Kalender 24 Jam, Kalender Rekan Kerja, Notifikasi Modern, & Status Aktivitas:** Memperluas Kalender Kerja Karyawan menjadi 24 jam penuh (6:00-06:00 WIB) dengan jalur *Lanjut hari* anti-tumpuk, menambahkan pemilih Kalender Rekan Kerja serta penahanan keras bentrok (409 Conflict) berbasis PanicAlertModal (/brand/maskotpanik-v2.png) dengan aksi hubungi rekan, menyeragamkan kunci Work Report dikunci (desktop & mobile), menghadirkan modal Status Aktivitas di Profil & Sidebar, mengunci sidebar desktop (lg:fixed), serta menerapkan notifikasi pop-up modern (top-banner geser di mobile, pojok kanan atas ala macOS di desktop, auto-dismiss 6 detik) untuk seluruh akun Karyawan dan Direktur.
 - **Pembaruan Operasional Kantor (Profil Global, Work Report 2 Jam, Klaim Bersama, & Notifikasi Lintas Peran):**
-
-
-- **Profil & Avatar Global:** Menambahkan endpoint batch `GET /api/auth/avatars` (OpenAPI) dan cache global (`avatar.ts`, `UserAvatar.tsx`, `AppShell.tsx`) agar foto profil sinkron lintas akun/halaman, serta merapikan kartu profil dengan menu pop-up ala WhatsApp (`Lihat foto`, `Unggah foto`, `Hapus foto`) dan modal pratinjau penuh.
-
-
-- **Work Report Anti-Duplikat & Batas 2 Jam:** Menerapkan `autoInvalidateOverdueReports()` untuk mengunci otomatis laporan lewat 2 jam ke status `invalid` di sisi Direktur, respon `409` anti-duplikat lengkap dengan nama pengirim (`submitted_by_name`) dan pop-up rubah jempol (`m24`), visibilitas riwayat & daftar **Tim kontributor** untuk seluruh rekan kerja, mode grid thumbnail `compact` untuk foto >1, serta pengingat Browser Notification.
-
-
-- **Klaim Bersama Anti-Bawa-Kabur:** Mewajibkan ACC Work Report (`reviewed`) sebelum klaim jadwal kerja (dikecualikan untuk Pengeluaran umum) dengan `PanicAlertModal` dan kartu item terkunci, sidik jari struk `SHA-256` di sisi server, aturan `1 Jadwal = 1 Klaim Aktif`, pilihan `Dibayar oleh` per item, pecahan transfer per karyawan, tombol konfirmasi `Sesuai / Sanggah` (`PATCH /api/claims/:id/confirm`), penanda anomali `Diklaim Penuh oleh 1 Orang`, serta **Rekap Akumulasi Siap Transfer per Karyawan** di sisi Direktur.
-
-
-- **Notifikasi Lintas Peran & Pengujian:** Melengkapi 9 skenario notifikasi Karyawan (termasuk pemuatan `/api/reports` di `AppShell`) dan 5 skenario Direktur, menambahkan 4 unit test `detectClaimAnomaly` (total 60 unit test backend) serta suite verifikasi 14 skenario notifikasi (`notifications.test.ts`).
+  - **Profil & Avatar Global:** Menambahkan endpoint batch `GET /api/auth/avatars` (OpenAPI) dan cache global (`avatar.ts`, `UserAvatar.tsx`, `AppShell.tsx`) agar foto profil sinkron lintas akun/halaman, serta merapikan kartu profil dengan menu pop-up ala WhatsApp (`Lihat foto`, `Unggah foto`, `Hapus foto`) dan modal pratinjau penuh.
+  - **Work Report Anti-Duplikat & Batas 2 Jam:** Menerapkan `autoInvalidateOverdueReports()` untuk mengunci otomatis laporan lewat 2 jam ke status `invalid` di sisi Direktur, respon `409` anti-duplikat lengkap dengan nama pengirim (`submitted_by_name`) dan pop-up rubah jempol (`m24`), visibilitas riwayat & daftar **Tim kontributor** untuk seluruh rekan kerja, mode grid thumbnail `compact` untuk foto >1, serta pengingat Browser Notification.
+  - **Klaim Bersama Anti-Bawa-Kabur:** Mewajibkan ACC Work Report (`reviewed`) sebelum klaim jadwal kerja (dikecualikan untuk Pengeluaran umum) dengan `PanicAlertModal` dan kartu item terkunci, sidik jari struk `SHA-256` di sisi server, aturan `1 Jadwal = 1 Klaim Aktif`, pilihan `Dibayar oleh` per item, pecahan transfer per karyawan, tombol konfirmasi `Sesuai / Sanggah` (`PATCH /api/claims/:id/confirm`), penanda anomali `Diklaim Penuh oleh 1 Orang`, serta **Rekap Akumulasi Siap Transfer per Karyawan** di sisi Direktur.
+  - **Notifikasi Lintas Peran & Pengujian:** Melengkapi 9 skenario notifikasi Karyawan (termasuk pemuatan `/api/reports` di `AppShell`) dan 5 skenario Direktur, menambahkan 4 unit test `detectClaimAnomaly` (total 60 unit test backend) serta suite verifikasi 14 skenario notifikasi (`notifications.test.ts`).
 - **Pembaruan Operasional Kantor (Avatar Global, Work Report 2 Jam, Klaim Bersama, Notifikasi, & Persistensi Aktivitas):**
-
-
-- **Profil & Avatar Global:** Endpoint batch `GET /api/auth/avatars` (OpenAPI) + cache global (`avatar.ts`, `UserAvatar.tsx`, `AppShell.tsx`), judul halaman profil diperbarui menjadi `Edit Profile & Rekening`, serta menu foto profil ala WhatsApp (`Lihat foto`, `Unggah foto`, `Hapus foto`) dengan modal pratinjau penuh.
-
-
-- **Work Report Anti-Duplikat & Batas 2 Jam:** Evaluasi otomatis `autoInvalidateOverdueReports()` ke status `invalid` bila lewat 2 jam tanpa tindakan, pop-up anti-duplikat (`m24`) + sinkronisasi riwayat & **Tim kontributor** lintas rekan, grid foto `compact` untuk >1 foto, dan pengingat Browser Notification.
-
-
-- **Klaim Bersama Anti-Bawa-Kabur:** Kunci klaim jadwal kerja bila Work Report belum ACC Direktur (`PanicAlertModal` + kartu terkunci, dikecualikan untuk Pengeluaran umum), wajib minimal 1 bukti struk (`AjukanKlaimPage` + `claim.service.ts`), sidik jari struk `SHA-256`, aturan `1 Jadwal = 1 Klaim Aktif`, pilihan `Dibayar oleh` per item, tombol konfirmasi `Sesuai / Sanggah` (`PATCH /api/claims/:id/confirm`), penanda anomali `Diklaim Penuh oleh 1 Orang`, dan **Rekap Akumulasi Siap Transfer per Karyawan** di sisi Direktur.
-
-
-- **UX, Validasi Wajib, Sapaan WIB, & Notifikasi:** Cookie status sidebar (`pas_sidebar_collapsed`), auto-save draft form (`Ajukan Jadwal`, `Work Report`, `Ajukan Klaim`) per akun di `localStorage`, wajib deskripsi pekerjaan minimal 5 karakter pada jadwal kerja, fungsi terpusat `getWibGreeting()` (`04:00-11:59` Pagi, `12:00-14:59` Siang, `15:00-17:59` Sore, `18:00-03:59` Malam), serta 14 skenario notifikasi lintas peran (9 Karyawan + 5 Direktur).
-
-
-- **Pengujian & Cleanup QA:** Total **63/63 unit test** lulus (`9` file tes), dan pembersihan otomatis data `[QA-VERIFY]` pada `verify-e2e.cjs` via RPC `cleanup_qa_verify_records()`.
+  - **Profil & Avatar Global:** Endpoint batch `GET /api/auth/avatars` (OpenAPI) + cache global (`avatar.ts`, `UserAvatar.tsx`, `AppShell.tsx`), judul halaman profil diperbarui menjadi `Edit Profile & Rekening`, serta menu foto profil ala WhatsApp (`Lihat foto`, `Unggah foto`, `Hapus foto`) dengan modal pratinjau penuh.
+  - **Work Report Anti-Duplikat & Batas 2 Jam:** Evaluasi otomatis `autoInvalidateOverdueReports()` ke status `invalid` bila lewat 2 jam tanpa tindakan, pop-up anti-duplikat (`m24`) + sinkronisasi riwayat & **Tim kontributor** lintas rekan, grid foto `compact` untuk >1 foto, dan pengingat Browser Notification.
+  - **Klaim Bersama Anti-Bawa-Kabur:** Kunci klaim jadwal kerja bila Work Report belum ACC Direktur (`PanicAlertModal` + kartu terkunci, dikecualikan untuk Pengeluaran umum), wajib minimal 1 bukti struk (`AjukanKlaimPage` + `claim.service.ts`), sidik jari struk `SHA-256`, aturan `1 Jadwal = 1 Klaim Aktif`, pilihan `Dibayar oleh` per item, tombol konfirmasi `Sesuai / Sanggah` (`PATCH /api/claims/:id/confirm`), penanda anomali `Diklaim Penuh oleh 1 Orang`, dan **Rekap Akumulasi Siap Transfer per Karyawan** di sisi Direktur.
+  - **UX, Validasi Wajib, Sapaan WIB, & Notifikasi:** Cookie status sidebar (`pas_sidebar_collapsed`), auto-save draft form (`Ajukan Jadwal`, `Work Report`, `Ajukan Klaim`) per akun di `localStorage`, wajib deskripsi pekerjaan minimal 5 karakter pada jadwal kerja, fungsi terpusat `getWibGreeting()` (`04:00-11:59` Pagi, `12:00-14:59` Siang, `15:00-17:59` Sore, `18:00-03:59` Malam), serta 14 skenario notifikasi lintas peran (9 Karyawan + 5 Direktur).
+  - **Pengujian & Cleanup QA:** Total **63/63 unit test** lulus (`9` file tes), dan pembersihan otomatis data `[QA-VERIFY]` pada `verify-e2e.cjs` via RPC `cleanup_qa_verify_records()`.
 - **PWA / WebAPK Android Installable (Tanpa Peringatan Unknown Apps):** Menambahkan `manifest.webmanifest`, ikon adaptif Android (`icon-192.png`, `icon-512.png`, `icon-512-maskable.png`), Service Worker `sw.js` aman (network-only untuk `/api/*` dan Supabase, network-first untuk aset halaman agar update Vercel langsung sinkron), header CSP & cache di `vercel.json`, serta tombol 1-klik `PwaInstallBanner`.

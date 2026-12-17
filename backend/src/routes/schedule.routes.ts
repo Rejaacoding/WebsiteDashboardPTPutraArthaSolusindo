@@ -13,6 +13,7 @@ import {
   listEmployees,
   listSchedules,
   reviewSchedule,
+  softDeleteSchedule,
   submitSchedule,
   updateSchedule,
   validateSchedulePayload,
@@ -132,9 +133,15 @@ router.get("/check-conflict", authenticateToken, async (req: AuthRequest, res) =
  */
 router.get("/", authenticateToken, async (req: AuthRequest, res) => {
   const statusFilter = req.query.status ? String(req.query.status) : undefined;
+  const includeDeleted = String(req.query.include_deleted || "").toLowerCase() === "true";
 
   try {
-    const schedules = await listSchedules(req.user!.id, req.user!.role, statusFilter);
+    const schedules = await listSchedules(
+      req.user!.id,
+      req.user!.role,
+      statusFilter,
+      includeDeleted
+    );
     res.json({ data: schedules });
   } catch (err) {
     res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
@@ -465,9 +472,60 @@ router.patch(
       }
 
       res.json({
-        message: "Jadwal ditandai selesai. Silakan lanjutkan pengisian Work Report (W5).",
+        message: "Pekerjaan berhasil ditandai selesai dan langsung tercatat di kalender serta tampilan Direktur.",
         data: result.data,
       });
+    } catch (err) {
+      res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+    }
+  }
+);
+
+/**
+ * @openapi
+ * /api/schedules/{id}:
+ *   delete:
+ *     summary: Soft delete jadwal kerja oleh PIC (is_deleted = true, terkunci jika sudah completed)
+ *     tags: [Schedules]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: false
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               delete_reason:
+ *                 type: string
+ *                 example: Klien membatalkan jadwal instalasi
+ *     responses:
+ *       200:
+ *         description: Jadwal berhasil dihapus (soft delete)
+ */
+router.delete(
+  "/:id",
+  authenticateToken,
+  authorizeRole("karyawan"),
+  async (req: AuthRequest, res) => {
+    try {
+      const result = await softDeleteSchedule(
+        String(req.params.id),
+        req.user!.id,
+        req.body?.delete_reason
+      );
+      if (result.error) {
+        res.status(result.code || 400).json({ message: result.error });
+        return;
+      }
+
+      res.json({ message: "Jadwal kerja berhasil dihapus.", data: result.data });
     } catch (err) {
       res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
     }

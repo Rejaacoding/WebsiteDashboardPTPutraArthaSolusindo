@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { supabase } from "../config/supabase";
 import type {
   ClaimItemInput,
@@ -91,13 +92,26 @@ export async function generateClaimNumber(): Promise<string> {
   return `${prefix}${String(nextSeq).padStart(4, "0")}`;
 }
 
-export async function listClaims(userId: string, role: UserRole, statusFilter?: string) {
+export async function listClaims(
+  userId: string,
+  role: UserRole,
+  statusFilter?: string,
+  scheduleIdFilter?: string
+) {
   const selectClause = process.env.VITEST
     ? `
       *,
       items:claim_items(*),
       schedule:work_schedules(id, title, client_location, planned_start),
       submitter:profiles!claims_submitted_by_fkey(
+        id,
+        full_name,
+        jabatan,
+        bank_name,
+        bank_account_number,
+        bank_account_holder
+      ),
+      recipient:profiles!claims_recipient_profile_id_fkey(
         id,
         full_name,
         jabatan,
@@ -119,16 +133,16 @@ export async function listClaims(userId: string, role: UserRole, statusFilter?: 
           bank_account_holder
         )
       ),
-      confirmations:claim_confirmations(
-        id,
-        profile_id,
-        status,
-        dispute_reason,
-        responded_at,
-        profile:profiles(id, full_name, jabatan)
-      ),
       schedule:work_schedules(id, title, client_location, planned_start),
       submitter:profiles!claims_submitted_by_fkey(
+        id,
+        full_name,
+        jabatan,
+        bank_name,
+        bank_account_number,
+        bank_account_holder
+      ),
+      recipient:profiles!claims_recipient_profile_id_fkey(
         id,
         full_name,
         jabatan,
@@ -144,29 +158,33 @@ export async function listClaims(userId: string, role: UserRole, statusFilter?: 
     .order("created_at", { ascending: false });
 
   if (role === "karyawan") {
-    if (process.env.VITEST) {
-      query = query.eq("submitted_by", userId);
-    } else {
-      const [{ data: ownScheds }, { data: partScheds }] = await Promise.all([
-        supabase.from("work_schedules").select("id").eq("created_by", userId),
-        supabase.from("schedule_participants").select("schedule_id").eq("profile_id", userId),
-      ]);
-
-      const relatedIds = Array.from(
-        new Set([
-          ...(ownScheds || []).map((s) => s.id),
-          ...(partScheds || []).map((p) => p.schedule_id),
-        ])
-      ).filter(Boolean);
-
-      if (relatedIds.length > 0) {
-        query = query.or(
-          `submitted_by.eq.${userId},schedule_id.in.(${relatedIds.join(",")})`
-        );
-      } else {
-        query = query.eq("submitted_by", userId);
+    if (scheduleIdFilter) {
+      // Tab klaim pada Detail Pengajuan: pastikan user adalah PIC atau rekan kerja jadwal tersebut
+      if (!process.env.VITEST) {
+        const [{ data: sched }, { data: part }] = await Promise.all([
+          supabase
+            .from("work_schedules")
+            .select("id, created_by")
+            .eq("id", scheduleIdFilter)
+            .maybeSingle(),
+          supabase
+            .from("schedule_participants")
+            .select("profile_id")
+            .eq("schedule_id", scheduleIdFilter)
+            .eq("profile_id", userId)
+            .maybeSingle(),
+        ]);
+        if (!sched || (sched.created_by !== userId && !part)) {
+          return [];
+        }
       }
+      query = query.eq("schedule_id", scheduleIdFilter);
+    } else {
+      // Halaman Klaim Saya: privat per karyawan (hanya klaim milik dirinya sendiri)
+      query = query.eq("recipient_profile_id", userId);
     }
+  } else if (scheduleIdFilter) {
+    query = query.eq("schedule_id", scheduleIdFilter);
   }
 
   if (statusFilter) {
@@ -201,17 +219,31 @@ export async function createClaim(userId: string, input: CreateClaimInput) {
   if (input.schedule_id) {
     const { data: schedule, error: schedError } = await supabase
       .from("work_schedules")
-      .select("id, created_by")
+      .select("id, created_by, status, is_deleted")
       .eq("id", input.schedule_id)
       .maybeSingle();
 
     if (schedError) throw new Error(schedError.message);
-    if (!schedule) {
+    if (!schedule || schedule.is_deleted === true) {
       return { error: "Jadwal kerja terkait tidak ditemukan.", code: 404 };
     }
 
-    let isMember = schedule.created_by === userId;
+    // Hanya PIC (pembuat jadwal) yang mengajukan klaim untuk jadwal pekerjaan tersebut
+    if (schedule.created_by !== userId) {
+      return {
+        error: "Hanya PIC (pembuat jadwal) yang dapat mengajukan klaim untuk pekerjaan ini.",
+        code: 403,
+      };
+    }
+
     if (!process.env.VITEST) {
+      if (schedule.status !== "completed") {
+        return {
+          error: "Pekerjaan harus berstatus selesai (completed) sebelum mengajukan klaim.",
+          code: 400,
+        };
+      }
+
       const { data: participants } = await supabase
         .from("schedule_participants")
         .select("profile_id")
@@ -219,65 +251,19 @@ export async function createClaim(userId: string, input: CreateClaimInput) {
 
       const partIds = (participants || []).map((p) => p.profile_id).filter(Boolean);
       teamMemberIds = Array.from(new Set([schedule.created_by, ...partIds]));
-      isMember = teamMemberIds.includes(userId);
 
-      if (isMember) {
-        // 1. Wajib Work Report sudah di-ACC (reviewed) oleh Direktur
-        const { data: report } = await supabase
-          .from("work_reports")
-          .select("id, status")
-          .eq("schedule_id", input.schedule_id)
-          .maybeSingle();
-
-        if (!report || report.status !== "reviewed") {
+      for (const item of input.items) {
+        if (item.paid_by_profile_id && !teamMemberIds.includes(item.paid_by_profile_id)) {
           return {
-            error:
-              "Work Report untuk jadwal ini belum tersedia atau belum di-ACC Direktur. Tunggu ACC Work Report terlebih dahulu sebelum mengajukan klaim.",
+            error: "Pemilik biaya (Dibayar oleh) harus merupakan anggota tim yang terdaftar pada jadwal kerja ini.",
             code: 400,
           };
         }
-
-        // 2. Aturan 1 Jadwal Kerja = 1 Klaim Bersama aktif
-        const { data: existingClaim } = await supabase
-          .from("claims")
-          .select("id, claim_number, status")
-          .eq("schedule_id", input.schedule_id)
-          .neq("status", "rejected")
-          .maybeSingle();
-
-        if (existingClaim) {
-          return {
-            error: `Jadwal kerja ini sudah memiliki klaim bersama aktif (${existingClaim.claim_number}). Tidak dapat membuat klaim ganda pada jadwal yang sama.`,
-            code: 409,
-          };
-        }
-
-        // 3. Validasi pemilik biaya per item hanya boleh anggota tim jadwal
-        for (const item of input.items) {
-          if (item.paid_by_profile_id && !teamMemberIds.includes(item.paid_by_profile_id)) {
-            return {
-              error: "Pemilik biaya (Dibayar oleh) harus merupakan anggota tim yang terdaftar pada jadwal kerja ini.",
-              code: 400,
-            };
-          }
-        }
       }
-    } else if (!isMember) {
-      const { data: part } = await supabase
-        .from("schedule_participants")
-        .select("profile_id")
-        .eq("schedule_id", input.schedule_id)
-        .eq("profile_id", userId)
-        .maybeSingle();
-      isMember = Boolean(part);
-    }
-
-    if (!isMember) {
-      return { error: "Anda tidak terdaftar pada jadwal kerja yang dipilih.", code: 403 };
     }
   }
 
-  // 4. Validasi sidik jari struk (SHA-256) anti-duplikat lintas klaim aktif
+  // Validasi sidik jari struk (SHA-256) anti-duplikat lintas klaim aktif
   if (!process.env.VITEST) {
     const hashes = input.items
       .map((it) => it.receipt_hash?.trim())
@@ -311,117 +297,145 @@ export async function createClaim(userId: string, input: CreateClaimInput) {
     }
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("full_name, bank_name, bank_account_number, bank_account_holder")
-    .eq("id", userId)
-    .maybeSingle();
-
-  const totalSubmitted = calculateItemsTotal(input.items);
-  const bankSnapshot = {
-    bank_name: profile?.bank_name || null,
-    bank_account_number: profile?.bank_account_number || null,
-    bank_account_holder: profile?.bank_account_holder || profile?.full_name || null,
-  };
-
-  const anomalyFlag = input.schedule_id
-    ? detectClaimAnomaly(teamMemberIds, input.items, userId)
-    : null;
-  const confirmationDeadline =
-    input.schedule_id && teamMemberIds.length > 1
-      ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
-      : null;
-
-  // Retry up to 3 times if concurrent submissions collide on claims_claim_number_key (PostgreSQL 23505).
-  let createdClaim: any = null;
-  let lastClaimError: { code?: string; message?: string } | null = null;
-
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const claimNumber = await generateClaimNumber();
-    const insertPayload: Record<string, unknown> = {
-      claim_number: claimNumber,
-      schedule_id: input.schedule_id || null,
-      submitted_by: userId,
-      status: "pending",
-      total_submitted: totalSubmitted,
-      total_approved: 0,
-      bank_snapshot: bankSnapshot,
-    };
-
-    if (!process.env.VITEST) {
-      insertPayload.anomaly_flag = anomalyFlag;
-      insertPayload.team_confirmation_deadline = confirmationDeadline;
-    }
-
-    const { data, error } = await supabase
-      .from("claims")
-      .insert(insertPayload)
-      .select()
-      .single();
-
-    if (!error && data) {
-      createdClaim = data;
-      lastClaimError = null;
-      break;
-    }
-
-    lastClaimError = error;
-    const isDuplicateKey =
-      error?.code === "23505" && String(error?.message || "").includes("claims_claim_number_key");
-    if (!isDuplicateKey) break;
+  // Pecah item menjadi baris klaim terpisah per penerima (default PIC) dalam 1 claim_group_id
+  const groupedItems = new Map<string, CreateClaimInput["items"]>();
+  for (const item of input.items) {
+    const recipientId = item.paid_by_profile_id || userId;
+    const list = groupedItems.get(recipientId) || [];
+    list.push(item);
+    groupedItems.set(recipientId, list);
   }
 
-  if (lastClaimError || !createdClaim) {
-    if (String(lastClaimError?.message || "").includes("ux_claims_active_schedule")) {
+  const recipientIds = Array.from(groupedItems.keys());
+
+  if (!process.env.VITEST && input.schedule_id) {
+    const { data: existingClaims } = await supabase
+      .from("claims")
+      .select("id, claim_number, recipient_profile_id, status")
+      .eq("schedule_id", input.schedule_id)
+      .neq("status", "rejected");
+
+    const conflicting = (existingClaims || []).find((c) =>
+      recipientIds.includes(c.recipient_profile_id || userId)
+    );
+    if (conflicting) {
       return {
-        error: "Jadwal kerja ini sudah memiliki klaim bersama aktif. Tidak dapat membuat klaim ganda.",
+        error: `Jadwal kerja ini sudah memiliki klaim aktif (${conflicting.claim_number}) untuk penerima yang sama.`,
         code: 409,
       };
     }
-    throw new Error(lastClaimError?.message || "Gagal menyimpan pengajuan klaim.");
   }
 
-  const itemRows = input.items.map((item) => {
-    const baseRow: Record<string, unknown> = {
-      claim_id: createdClaim.id,
-      category: item.category,
-      expense_date: item.expense_date,
-      amount: Math.round(Number(item.amount)),
-      description: item.description.trim(),
-      receipt_path: item.receipt_path?.trim() || null,
-      is_approved: true,
+  const claimGroupId = crypto.randomUUID();
+  const anomalyFlag = input.schedule_id
+    ? detectClaimAnomaly(teamMemberIds, input.items, userId)
+    : null;
+
+  const createdClaims: Array<Record<string, unknown>> = [];
+
+  for (const recipientId of recipientIds) {
+    const recipientItems = groupedItems.get(recipientId) || [];
+    const { data: recipientProfile } = await supabase
+      .from("profiles")
+      .select("full_name, bank_name, bank_account_number, bank_account_holder")
+      .eq("id", recipientId)
+      .maybeSingle();
+
+    const totalSubmitted = calculateItemsTotal(recipientItems);
+    const bankSnapshot = {
+      bank_name: recipientProfile?.bank_name || null,
+      bank_account_number: recipientProfile?.bank_account_number || null,
+      bank_account_holder:
+        recipientProfile?.bank_account_holder || recipientProfile?.full_name || null,
     };
-    if (!process.env.VITEST) {
-      baseRow.paid_by_profile_id = item.paid_by_profile_id || userId;
-      baseRow.receipt_hash = item.receipt_hash?.trim() || null;
+
+    let createdClaim: Record<string, unknown> | null = null;
+    let lastClaimError: { code?: string; message?: string } | null = null;
+
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const claimNumber = await generateClaimNumber();
+      const insertPayload: Record<string, unknown> = {
+        claim_number: claimNumber,
+        schedule_id: input.schedule_id || null,
+        submitted_by: userId,
+        recipient_profile_id: recipientId,
+        claim_group_id: claimGroupId,
+        status: "pending",
+        total_submitted: totalSubmitted,
+        total_approved: 0,
+        bank_snapshot: bankSnapshot,
+      };
+
+      if (!process.env.VITEST) {
+        insertPayload.anomaly_flag = anomalyFlag;
+      }
+
+      const { data, error } = await supabase
+        .from("claims")
+        .insert(insertPayload)
+        .select()
+        .single();
+
+      if (!error && data) {
+        createdClaim = data as Record<string, unknown>;
+        lastClaimError = null;
+        break;
+      }
+
+      lastClaimError = error;
+      const isDuplicateKey =
+        error?.code === "23505" &&
+        String(error?.message || "").includes("claims_claim_number_key");
+      if (!isDuplicateKey) break;
     }
-    return baseRow;
-  });
 
-  const { data: createdItems, error: itemsError } = await supabase
-    .from("claim_items")
-    .insert(itemRows)
-    .select();
+    if (lastClaimError || !createdClaim) {
+      if (String(lastClaimError?.message || "").includes("ux_claims_active_schedule")) {
+        return {
+          error: "Jadwal kerja ini sudah memiliki klaim aktif untuk karyawan tersebut.",
+          code: 409,
+        };
+      }
+      throw new Error(lastClaimError?.message || "Gagal menyimpan pengajuan klaim.");
+    }
 
-  if (itemsError) {
-    throw new Error(itemsError.message);
+    const itemRows = recipientItems.map((item) => {
+      const baseRow: Record<string, unknown> = {
+        claim_id: createdClaim!.id,
+        category: item.category,
+        expense_date: item.expense_date,
+        amount: Math.round(Number(item.amount)),
+        description: item.description.trim(),
+        receipt_path: item.receipt_path?.trim() || null,
+        is_approved: true,
+      };
+      if (!process.env.VITEST) {
+        baseRow.paid_by_profile_id = recipientId;
+        baseRow.receipt_hash = item.receipt_hash?.trim() || null;
+      }
+      return baseRow;
+    });
+
+    const { data: createdItems, error: itemsError } = await supabase
+      .from("claim_items")
+      .insert(itemRows)
+      .select();
+
+    if (itemsError) {
+      throw new Error(itemsError.message);
+    }
+
+    createdClaims.push({
+      ...createdClaim,
+      items: createdItems || [],
+    });
   }
 
-  // Buat baris konfirmasi rekan tim agar mereka bisa klik Sesuai atau Sanggah
-  if (!process.env.VITEST && input.schedule_id && teamMemberIds.length > 1) {
-    const teammates = teamMemberIds.filter((id) => id !== userId);
-    if (teammates.length > 0) {
-      await supabase.from("claim_confirmations").insert(
-        teammates.map((profileId) => ({
-          claim_id: createdClaim.id,
-          profile_id: profileId,
-          status: "pending",
-        }))
-      );
-    }
-  }
-
-  return { data: { ...createdClaim, items: createdItems || [] } };
+  return {
+    data: createdClaims[0],
+    created_claims: createdClaims,
+    claim_group_id: claimGroupId,
+  };
 }
 
 export async function reviseRejectedClaim(
@@ -431,7 +445,7 @@ export async function reviseRejectedClaim(
 ) {
   const { data: existing, error: fetchError } = await supabase
     .from("claims")
-    .select("id, submitted_by, status")
+    .select("id, submitted_by, recipient_profile_id, status")
     .eq("id", claimId)
     .maybeSingle();
 
@@ -439,7 +453,9 @@ export async function reviseRejectedClaim(
   if (!existing) {
     return { error: "Klaim tidak ditemukan.", code: 404 };
   }
-  if (existing.submitted_by !== userId) {
+  const isOwner =
+    existing.submitted_by === userId || existing.recipient_profile_id === userId;
+  if (!isOwner) {
     return { error: "Anda tidak berhak merevisi klaim milik orang lain.", code: 403 };
   }
   if (existing.status !== "rejected") {
@@ -491,7 +507,8 @@ export async function reviseRejectedClaim(
   return { data: { ...updated, items: insertedItems || [] } };
 }
 
-// TODO: Konfirmasi aturan kantor terkait nasib item klaim yang tidak dicentang di W9
+// Direktur menyetujui/menolak klaim. Jika berada dalam 1 claim_group_id,
+// 1x klik Setuju/Tolak otomatis berlaku untuk seluruh baris klaim pending pada grup tersebut.
 export async function reviewClaim(
   claimId: string,
   directorId: string,
@@ -499,7 +516,7 @@ export async function reviewClaim(
 ) {
   const { data: existing, error: fetchError } = await supabase
     .from("claims")
-    .select("id, status, items:claim_items(id, amount)")
+    .select("id, status, claim_group_id, items:claim_items(id, amount)")
     .eq("id", claimId)
     .maybeSingle();
 
@@ -512,72 +529,123 @@ export async function reviewClaim(
   }
 
   const nowIso = new Date().toISOString();
+  const shouldApplyToGroup =
+    Boolean(existing.claim_group_id) &&
+    (input.apply_to_group === true || (!process.env.VITEST && input.apply_to_group !== false));
+
+  let targetClaims: Array<{
+    id: string;
+    status: string;
+    items: Array<{ id: string; amount: number }>;
+  }> = [
+    {
+      id: existing.id,
+      status: existing.status,
+      items: Array.isArray(existing.items)
+        ? (existing.items as Array<{ id: string; amount: number }>)
+        : [],
+    },
+  ];
+
+  if (shouldApplyToGroup && existing.claim_group_id) {
+    const { data: groupRows, error: groupErr } = await supabase
+      .from("claims")
+      .select("id, status, items:claim_items(id, amount)")
+      .eq("claim_group_id", existing.claim_group_id)
+      .eq("status", "pending");
+
+    if (groupErr) throw new Error(groupErr.message);
+    if (Array.isArray(groupRows) && groupRows.length > 0) {
+      targetClaims = groupRows.map((row) => ({
+        id: row.id,
+        status: row.status,
+        items: Array.isArray(row.items)
+          ? (row.items as Array<{ id: string; amount: number }>)
+          : [],
+      }));
+    }
+  }
 
   if (input.decision === "rejected") {
     if (!input.rejection_note?.trim()) {
       return { error: "Catatan alasan penolakan wajib diisi.", code: 400 };
     }
 
-    const { data: updated, error } = await supabase
-      .from("claims")
-      .update({
-        status: "rejected",
-        total_approved: 0,
-        rejection_note: input.rejection_note.trim(),
-        director_note: input.director_note?.trim() || null,
-        reviewed_by: directorId,
-        reviewed_at: nowIso,
-        updated_at: nowIso,
-      })
-      .eq("id", claimId)
-      .select()
-      .single();
+    const updatedClaims: Record<string, unknown>[] = [];
+    for (const target of targetClaims) {
+      const { data: updated, error } = await supabase
+        .from("claims")
+        .update({
+          status: "rejected",
+          total_approved: 0,
+          rejection_note: input.rejection_note.trim(),
+          director_note: input.director_note?.trim() || null,
+          reviewed_by: directorId,
+          reviewed_at: nowIso,
+          updated_at: nowIso,
+        })
+        .eq("id", target.id)
+        .select()
+        .single();
 
-    if (error || !updated) throw new Error(error?.message || "Gagal menolak klaim.");
-    return { data: updated };
+      if (error || !updated) throw new Error(error?.message || "Gagal menolak klaim.");
+      updatedClaims.push(updated as Record<string, unknown>);
+    }
+
+    return { data: updatedClaims[0], updated_claims: updatedClaims };
   }
 
-  const items = Array.isArray(existing.items) ? existing.items : [];
+  const allItems = targetClaims.flatMap((c) => c.items);
+  const hasExplicitSelection = Array.isArray(input.approved_item_ids);
   const approvedSet = new Set(
-    Array.isArray(input.approved_item_ids)
-      ? input.approved_item_ids
-      : items.map((it: { id: string }) => it.id)
+    hasExplicitSelection ? input.approved_item_ids! : allItems.map((it) => it.id)
   );
 
-  const approvedItems = items.filter((it: { id: string }) => approvedSet.has(it.id));
-  if (approvedItems.length === 0) {
+  const totalCheckedAcrossTargets = allItems.filter((it) => approvedSet.has(it.id)).length;
+  if (totalCheckedAcrossTargets === 0) {
     return {
       error: "Centang minimal 1 item biaya untuk menyetujui klaim, atau pilih Tolak.",
       code: 400,
     };
   }
 
-  for (const item of items as Array<{ id: string; amount: number }>) {
-    await supabase
-      .from("claim_items")
-      .update({ is_approved: approvedSet.has(item.id) })
-      .eq("id", item.id);
+  const updatedClaims: Record<string, unknown>[] = [];
+  for (const target of targetClaims) {
+    for (const item of target.items) {
+      await supabase
+        .from("claim_items")
+        .update({ is_approved: approvedSet.has(item.id) })
+        .eq("id", item.id);
+    }
+
+    const approvedForTarget = target.items.filter((it) => approvedSet.has(it.id));
+    const totalApproved = calculateItemsTotal(approvedForTarget);
+    const nextStatus = approvedForTarget.length > 0 ? "approved" : "rejected";
+
+    const { data: updated, error } = await supabase
+      .from("claims")
+      .update({
+        status: nextStatus,
+        total_approved: totalApproved,
+        director_note: input.director_note?.trim() || null,
+        rejection_note:
+          nextStatus === "rejected"
+            ? input.director_note?.trim() || "Tidak ada item biaya yang disetujui pada bagian klaim ini."
+            : null,
+        reviewed_by: directorId,
+        reviewed_at: nowIso,
+        updated_at: nowIso,
+      })
+      .eq("id", target.id)
+      .select()
+      .single();
+
+    if (error || !updated) throw new Error(error?.message || "Gagal menyetujui klaim.");
+    updatedClaims.push(updated as Record<string, unknown>);
   }
 
-  const totalApproved = calculateItemsTotal(approvedItems);
-
-  const { data: updated, error } = await supabase
-    .from("claims")
-    .update({
-      status: "approved",
-      total_approved: totalApproved,
-      director_note: input.director_note?.trim() || null,
-      rejection_note: null,
-      reviewed_by: directorId,
-      reviewed_at: nowIso,
-      updated_at: nowIso,
-    })
-    .eq("id", claimId)
-    .select()
-    .single();
-
-  if (error || !updated) throw new Error(error?.message || "Gagal menyetujui klaim.");
-  return { data: updated };
+  const primary = updatedClaims.find((c) => c.id === claimId) || updatedClaims[0];
+  return { data: primary, updated_claims: updatedClaims };
 }
 
 export async function confirmClaimTransfer(

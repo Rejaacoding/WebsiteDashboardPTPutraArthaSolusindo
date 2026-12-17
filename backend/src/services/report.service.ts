@@ -2,7 +2,6 @@ import { supabase } from "../config/supabase";
 import type { CreateReportInput, ReportResultStatus, UserRole } from "../types";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
 const ALLOWED_RESULTS: ReportResultStatus[] = [
   "tuntas",
   "sebagian",
@@ -15,17 +14,44 @@ interface ProfileSummary {
   jabatan?: string | null;
 }
 
+export function calculateDurationMinutes(
+  startIso?: string | null,
+  endIso?: string | null
+): number | null {
+  if (!startIso || !endIso) return null;
+  const startMs = new Date(startIso).getTime();
+  const endMs = new Date(endIso).getTime();
+  if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs <= startMs) {
+    return null;
+  }
+  return Math.round((endMs - startMs) / 60_000);
+}
+
 export function validateReportPayload(input: Partial<CreateReportInput>): string | null {
   if (!input.schedule_id || !UUID_REGEX.test(input.schedule_id)) {
     return "Jadwal kerja yang dilaporkan wajib dipilih.";
   }
 
   if (!input.summary?.trim() || input.summary.trim().length < 10) {
-    return "Ringkasan hasil pekerjaan wajib diisi minimal 10 karakter.";
+    return "Deskripsi pekerjaan wajib diisi minimal 10 karakter.";
   }
 
   if (input.result_status && !ALLOWED_RESULTS.includes(input.result_status)) {
     return "Status hasil pekerjaan tidak valid.";
+  }
+
+  if (input.actual_start || input.actual_end) {
+    if (!input.actual_start || !input.actual_end) {
+      return "Jam mulai dan jam selesai kerja wajib diisi berpasangan.";
+    }
+    const startMs = new Date(input.actual_start).getTime();
+    const endMs = new Date(input.actual_end).getTime();
+    if (Number.isNaN(startMs) || Number.isNaN(endMs)) {
+      return "Format jam mulai atau jam selesai kerja tidak valid.";
+    }
+    if (endMs <= startMs) {
+      return "Jam selesai kerja harus lebih akhir dari jam mulai kerja.";
+    }
   }
 
   const photoList = Array.isArray(input.photo_paths)
@@ -33,7 +59,7 @@ export function validateReportPayload(input: Partial<CreateReportInput>): string
     : [];
 
   if (input.submit_now !== false && photoList.length < 1) {
-    return "Minimal 1 foto dokumentasi wajib diunggah sebelum mengirim Work Report.";
+    return "Minimal 1 foto dokumentasi wajib diunggah sebelum menyimpan Work Report.";
   }
 
   return null;
@@ -65,97 +91,12 @@ function extractContributors(report: Record<string, unknown>): ProfileSummary[] 
   return Array.from(map.values());
 }
 
-/**
- * Evaluasi otomatis batas 2 jam setelah waktu selesai rencana/aktual:
- * jadwal tanpa tambahan waktu dan tanpa Work Report terkirim otomatis dikunci
- * dan dikirim sebagai Work Report berstatus 'invalid' ke Direktur.
- */
+// Dinonaktifkan sesuai kesepakatan review: Work Report tidak lagi auto-invalid setelah 2 jam.
 export async function autoInvalidateOverdueReports(): Promise<void> {
-  if (process.env.VITEST) return;
-
-  try {
-    const cutoffIso = new Date(Date.now() - TWO_HOURS_MS).toISOString();
-    const { data: candidates, error: schedErr } = await supabase
-      .from("work_schedules")
-      .select("id, created_by, status, planned_start, planned_end, actual_start, actual_end, actual_change_reason")
-      .in("status", ["approved", "completed"])
-      .lt("planned_end", cutoffIso);
-
-    if (schedErr || !candidates || candidates.length === 0) return;
-
-    const candidateIds = candidates.map((s) => s.id);
-    const { data: existingReports } = await supabase
-      .from("work_reports")
-      .select("id, schedule_id, status")
-      .in("schedule_id", candidateIds);
-
-    const reportBySchedule = new Map<string, { id: string; status: string }>();
-    for (const rep of existingReports || []) {
-      reportBySchedule.set(rep.schedule_id, { id: rep.id, status: rep.status });
-    }
-
-    const nowMs = Date.now();
-    const nowIso = new Date(nowMs).toISOString();
-
-    for (const sched of candidates) {
-      const existing = reportBySchedule.get(sched.id);
-      if (existing && existing.status !== "draft") continue;
-
-      const plannedEndMs = new Date(sched.planned_end).getTime();
-      const actualEndMs = sched.actual_end ? new Date(sched.actual_end).getTime() : 0;
-      const deadlineMs = Math.max(plannedEndMs, actualEndMs) + TWO_HOURS_MS;
-      if (nowMs <= deadlineMs) continue;
-
-      if (sched.status === "approved") {
-        await supabase
-          .from("work_schedules")
-          .update({
-            status: "completed",
-            actual_start: sched.actual_start || sched.planned_start,
-            actual_end: sched.actual_end || sched.planned_end,
-            actual_change_reason:
-              sched.actual_change_reason ||
-              "Terkunci otomatis: melewati batas 2 jam tanpa tambahan waktu atau Work Report.",
-            updated_at: nowIso,
-          })
-          .eq("id", sched.id);
-      }
-
-      const invalidPayload = {
-        schedule_id: sched.id,
-        submitted_by: sched.created_by,
-        summary:
-          "[OTOMATIS - TIDAK VALID] Batas 2 jam setelah rencana waktu selesai telah terlewati tanpa pengisian tambahan waktu maupun Work Report. Segera hubungi perwakilan karyawan terkait.",
-        result_status: "sebagian" as ReportResultStatus,
-        technical_notes: null,
-        issues_found:
-          "Tidak ada tindakan pengisian tambahan waktu atau Work Report dalam 2 jam setelah jadwal selesai.",
-        photo_paths: [] as string[],
-        document_path: null,
-        actual_start: sched.actual_start || sched.planned_start,
-        actual_end: sched.actual_end || sched.planned_end,
-        actual_change_reason:
-          sched.actual_change_reason ||
-          "Terkunci otomatis setelah melewati batas 2 jam.",
-        status: "invalid",
-        auto_invalidated_at: nowIso,
-        updated_at: nowIso,
-      };
-
-      if (existing) {
-        await supabase.from("work_reports").update(invalidPayload).eq("id", existing.id);
-      } else {
-        await supabase.from("work_reports").insert(invalidPayload);
-      }
-    }
-  } catch {
-    // Jangan gagalkan pembacaan laporan bila evaluasi otomatis menemui gangguan sementara
-  }
+  return;
 }
 
 export async function listReports(userId: string, role: UserRole) {
-  await autoInvalidateOverdueReports();
-
   let query = supabase
     .from("work_reports")
     .select(
@@ -163,6 +104,7 @@ export async function listReports(userId: string, role: UserRole) {
       *,
       schedule:work_schedules(
         id,
+        created_by,
         title,
         client_location,
         category,
@@ -171,6 +113,11 @@ export async function listReports(userId: string, role: UserRole) {
         actual_start,
         actual_end,
         actual_change_reason,
+        edit_reason,
+        edited_at,
+        is_deleted,
+        deleted_at,
+        delete_reason,
         status,
         creator:profiles!work_schedules_created_by_fkey(id, full_name, jabatan),
         participants:schedule_participants(
@@ -180,7 +127,7 @@ export async function listReports(userId: string, role: UserRole) {
       submitter:profiles!work_reports_submitted_by_fkey(id, full_name, jabatan)
     `
     )
-    .order("updated_at", { ascending: false });
+    .order("created_at", { ascending: false });
 
   if (role === "karyawan") {
     if (process.env.VITEST) {
@@ -213,6 +160,9 @@ export async function listReports(userId: string, role: UserRole) {
 
   return (data || []).map((row) => ({
     ...row,
+    duration_minutes:
+      row.duration_minutes ??
+      calculateDurationMinutes(row.actual_start, row.actual_end),
     contributors: extractContributors(row as Record<string, unknown>),
   }));
 }
@@ -220,33 +170,28 @@ export async function listReports(userId: string, role: UserRole) {
 export async function saveOrSubmitWorkReport(userId: string, input: CreateReportInput) {
   const { data: schedule, error: scheduleError } = await supabase
     .from("work_schedules")
-    .select("id, created_by, status, planned_end, actual_start, actual_end, actual_change_reason")
+    .select(
+      "id, created_by, status, is_deleted, planned_start, planned_end, actual_start, actual_end, actual_change_reason"
+    )
     .eq("id", input.schedule_id)
     .maybeSingle();
 
   if (scheduleError) throw new Error(scheduleError.message);
-  if (!schedule) {
+  if (!schedule || schedule.is_deleted) {
     return { error: "Jadwal kerja tidak ditemukan.", code: 404 };
   }
 
-  let isAuthorized = schedule.created_by === userId;
-  if (!isAuthorized) {
-    const { data: participant } = await supabase
-      .from("schedule_participants")
-      .select("profile_id")
-      .eq("schedule_id", input.schedule_id)
-      .eq("profile_id", userId)
-      .maybeSingle();
-    isAuthorized = Boolean(participant);
-  }
-
-  if (!isAuthorized) {
-    return { error: "Anda tidak terdaftar pada jadwal kerja ini.", code: 403 };
-  }
-
-  if (schedule.status !== "completed" || !schedule.actual_start || !schedule.actual_end) {
+  // Hanya PIC (pembuat jadwal) yang dapat mengisi Work Report; rekan kerja hanya view.
+  if (schedule.created_by !== userId) {
     return {
-      error: "Tandai pekerjaan selesai dan isi jam aktual (W4) terlebih dahulu sebelum mengisi Work Report.",
+      error: "Hanya PIC (pembuat jadwal) yang dapat mengisi Work Report. Rekan kerja hanya memiliki akses lihat.",
+      code: 403,
+    };
+  }
+
+  if (!["approved", "completed"].includes(schedule.status)) {
+    return {
+      error: "Work Report baru dapat diisi setelah pengajuan jadwal disetujui Direktur.",
       code: 400,
     };
   }
@@ -256,36 +201,17 @@ export async function saveOrSubmitWorkReport(userId: string, input: CreateReport
     ? input.photo_paths.filter((p) => typeof p === "string" && p.trim().length > 0)
     : [];
 
-  const { data: existing } = await supabase
+  const workStart = input.actual_start || schedule.actual_start || schedule.planned_start;
+  const workEnd = input.actual_end || schedule.actual_end || schedule.planned_end;
+  const durationMinutes = calculateDurationMinutes(workStart, workEnd);
+
+  // Cek apakah ada draft tersimpan untuk jadwal ini agar dapat diperbarui atau diterbitkan.
+  const { data: existingDraft } = await supabase
     .from("work_reports")
-    .select("id, status, submitted_by, submitter:profiles!work_reports_submitted_by_fkey(id, full_name)")
+    .select("id, status")
     .eq("schedule_id", input.schedule_id)
+    .eq("status", "draft")
     .maybeSingle();
-
-  if (existing && existing.status !== "draft") {
-    if (existing.status === "invalid") {
-      return {
-        error:
-          "Work Report untuk jadwal ini sudah dikunci otomatis (tidak valid) karena melewati batas 2 jam tanpa tindakan. Hubungi Direktur.",
-        code: 409,
-        conflict_type: "auto_invalid",
-      };
-    }
-
-    const rawSubmitter = existing.submitter as
-      | { full_name?: string }
-      | Array<{ full_name?: string }>
-      | null;
-    const submitterObj = Array.isArray(rawSubmitter) ? rawSubmitter[0] : rawSubmitter;
-    const submitterName = submitterObj?.full_name || "rekan kerja Anda";
-
-    return {
-      error: `Work Report untuk jadwal ini sudah dibuat dan dikirim oleh ${submitterName}.`,
-      code: 409,
-      conflict_type: "already_submitted",
-      submitted_by_name: submitterName,
-    };
-  }
 
   const payload = {
     schedule_id: input.schedule_id,
@@ -296,18 +222,19 @@ export async function saveOrSubmitWorkReport(userId: string, input: CreateReport
     issues_found: input.issues_found?.trim() || null,
     photo_paths: photoPaths,
     document_path: input.document_path?.trim() || null,
-    actual_start: schedule.actual_start,
-    actual_end: schedule.actual_end,
+    actual_start: workStart,
+    actual_end: workEnd,
+    duration_minutes: durationMinutes,
     actual_change_reason: schedule.actual_change_reason || null,
     status: nextStatus,
     updated_at: new Date().toISOString(),
   };
 
-  if (existing) {
+  if (existingDraft) {
     const { data: updated, error: updateError } = await supabase
       .from("work_reports")
       .update(payload)
-      .eq("id", existing.id)
+      .eq("id", existingDraft.id)
       .select()
       .single();
 
@@ -317,6 +244,7 @@ export async function saveOrSubmitWorkReport(userId: string, input: CreateReport
     return { data: updated };
   }
 
+  // Insert baris baru setiap kali dikirim (mendukung banyak log progres harian per jadwal).
   const { data: created, error: insertError } = await supabase
     .from("work_reports")
     .insert(payload)

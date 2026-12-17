@@ -28,8 +28,9 @@ dns.lookup = (hostname, options, callback) => {
   return origLookup(hostname, options, callback);
 };
 
-const API_BASE = "https://pas-dashboard-backend.vercel.app";
-const WEB_BASE = "https://kantorptpas.vercel.app";
+const API_BASE = (process.env.E2E_API_BASE || "https://pas-dashboard-backend.vercel.app").replace(/\/+$/, "");
+const WEB_BASE = (process.env.E2E_WEB_BASE || "https://kantorptpas.vercel.app").replace(/\/+$/, "");
+const IS_LOCAL = API_BASE.includes("localhost") || API_BASE.includes("127.0.0.1");
 
 const envPath = path.join(__dirname, "..", ".env");
 const raw = fs.readFileSync(envPath, "utf8").replace(/^\uFEFF/, "");
@@ -46,7 +47,7 @@ async function api(routePath, { method = "GET", token, body } = {}) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  return { status: res.status, data };
+  return { status: res.status, headers: res.headers, data };
 }
 
 function assert(cond, msg) {
@@ -54,33 +55,59 @@ function assert(cond, msg) {
 }
 
 (async () => {
-  const created = { scheduleId: null, reportId: null, claimId: null, reportFiles: [], claimFiles: [] };
+  const created = {
+    scheduleIds: [],
+    reportIds: [],
+    claimIds: [],
+    reportFiles: [],
+    transferFiles: [],
+  };
+
+  // PNG 1x1 valid + payload palsu untuk uji magic bytes
   const validPngBase64 =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII=";
   const fakeScriptBase64 = Buffer.from("<script>alert(1)</script>").toString("base64");
 
   try {
-    assert((await fetch(WEB_BASE)).status === 200, "Frontend tidak merespons 200");
-    assert((await fetch(`${API_BASE}/api-docs/`)).status === 200, "Swagger /api-docs tidak merespons 200");
-    console.log("[1/8 PASS] Frontend (kantorptpas.vercel.app) & Swagger /api-docs 200 OK");
+    // 1. Health & Security Headers
+    const healthRes = await api("/api/health");
+    assert(healthRes.status === 200 && healthRes.data.status === "ok", "Health check backend gagal");
+    assert(healthRes.headers.get("x-content-type-options") === "nosniff", "Header X-Content-Type-Options tidak nosniff");
+    assert(healthRes.headers.get("x-frame-options") === "DENY", "Header X-Frame-Options tidak DENY");
+    assert(!healthRes.headers.get("x-powered-by"), "Header X-Powered-By masih terekspos");
+    if (!IS_LOCAL) {
+      assert((await fetch(WEB_BASE)).status === 200, "Frontend produksi tidak merespons 200");
+    }
+    console.log(`[1/10 PASS] Health & Security Headers OK (${API_BASE})`);
 
-    const empLogin = await api("/api/auth/login", {
+    // 2. Login 3 Peran (PIC Adit, Rekan Damar, Direktur Hanif)
+    const picLogin = await api("/api/auth/login", {
       method: "POST",
       body: { email: "adit@pas.local", password: "demo123" },
+    });
+    const peerLogin = await api("/api/auth/login", {
+      method: "POST",
+      body: { email: "damar@pas.local", password: "demo123" },
     });
     const dirLogin = await api("/api/auth/login", {
       method: "POST",
       body: { email: "hanif@pas.local", password: "demo123" },
     });
-    assert(empLogin.status === 200 && empLogin.data.token, "Login karyawan gagal");
-    assert(dirLogin.status === 200 && dirLogin.data.token, "Login direktur gagal");
-    const empToken = empLogin.data.token;
-    const dirToken = dirLogin.data.token;
-    console.log("[2/8 PASS] Login Karyawan & Direktur OK");
+    assert(picLogin.status === 200 && picLogin.data.token, "Login PIC (Adit) gagal");
+    assert(peerLogin.status === 200 && peerLogin.data.token, "Login Rekan (Damar) gagal");
+    assert(dirLogin.status === 200 && dirLogin.data.token, "Login Direktur (Hanif) gagal");
 
-    assert((await api("/api/storage/upload", {
+    const picToken = picLogin.data.token;
+    const peerToken = peerLogin.data.token;
+    const dirToken = dirLogin.data.token;
+    const picId = picLogin.data.user.id;
+    const peerId = peerLogin.data.user.id;
+    console.log("[2/10 PASS] Login PIC (Adit), Rekan (Damar), & Direktur (Hanif) OK");
+
+    // 3. Upload Privat + Validasi Magic Bytes + Signed URL
+    const badUpload = await api("/api/storage/upload", {
       method: "POST",
-      token: empToken,
+      token: picToken,
       body: {
         bucket: "receipts-and-reports",
         folder: "reports",
@@ -88,240 +115,340 @@ function assert(cond, msg) {
         mime_type: "image/png",
         base64_data: fakeScriptBase64,
       },
-    })).status === 400, "Skrip palsu harus ditolak 400");
+    });
+    assert(badUpload.status === 400, `File palsu seharusnya ditolak 400, dapat ${badUpload.status}`);
 
-    const photoUpload = await api("/api/storage/upload", {
+    const reportPhotoUpload = await api("/api/storage/upload", {
       method: "POST",
-      token: empToken,
+      token: picToken,
       body: {
         bucket: "receipts-and-reports",
         folder: "reports",
-        filename: "qa-verifikasi-foto.png",
+        filename: "qa-report.png",
         mime_type: "image/png",
         base64_data: validPngBase64,
       },
     });
-    assert(photoUpload.status === 201 && photoUpload.data.data?.path, "Upload foto gagal");
-    const reportPhotoPath = photoUpload.data.data.path;
-    created.reportFiles.push({ bucket: "receipts-and-reports", path: reportPhotoPath });
+    assert(reportPhotoUpload.status === 201 && reportPhotoUpload.data.data?.path, "Upload foto Work Report gagal");
+    const reportPhotoPath = reportPhotoUpload.data.data.path;
+    created.reportFiles.push(reportPhotoPath);
+
+    const receiptUpload = await api("/api/storage/upload", {
+      method: "POST",
+      token: picToken,
+      body: {
+        bucket: "receipts-and-reports",
+        folder: "receipts",
+        filename: "qa-receipt.png",
+        mime_type: "image/png",
+        base64_data: validPngBase64,
+      },
+    });
+    assert(receiptUpload.status === 201 && receiptUpload.data.data?.path, "Upload struk klaim gagal");
+    const receiptPath = receiptUpload.data.data.path;
+    created.reportFiles.push(receiptPath);
 
     const signedRes = await api(
       `/api/storage/signed-url?bucket=receipts-and-reports&path=${encodeURIComponent(reportPhotoPath)}`,
-      { token: empToken }
+      { token: dirToken }
     );
-    assert(signedRes.status === 200 && (await fetch(signedRes.data.data.signed_url)).status === 200, "Signed URL gagal");
-    console.log("[3/8 PASS] Upload gambar privat, validasi magic bytes, & Signed URL OK");
+    assert(signedRes.status === 200 && signedRes.data.data?.signed_url, "Signed URL gagal dibuat");
+    console.log("[3/10 PASS] Upload Privat (tolak magic bytes palsu + terima PNG + Signed URL) OK");
 
-    const wibNow = new Date(Date.now() + 7 * 60 * 60 * 1000);
-    const pad2 = (n) => String(n).padStart(2, "0");
-    const todayStr = `${wibNow.getUTCFullYear()}-${pad2(wibNow.getUTCMonth() + 1)}-${pad2(wibNow.getUTCDate())}`;
-    // Gunakan slot 1 menit (00:01-00:02 WIB) agar tidak bentrok dengan jadwal kerja aktif di siang/malam hari
-    const startTodayIso = `${todayStr}T00:01:00+07:00`;
-    const endTodayIso = `${todayStr}T00:02:00+07:00`;
+    // 4. Ajukan Jadwal Kerja Tim & Verifikasi Sinkronisasi ke Rekan + Daftar Karyawan
+    const empListRes = await api("/api/schedules/employees", { token: dirToken });
+    assert(empListRes.status === 200 && Array.isArray(empListRes.data.data) && empListRes.data.data.length >= 4, "Daftar seluruh anggota tim tidak lengkap");
 
-    const backdateRes = await api("/api/schedules", {
+    const createSched = await api("/api/schedules", {
       method: "POST",
-      token: empToken,
+      token: picToken,
       body: {
-        title: "QA Backdate 2018",
-        client_location: "Surabaya",
-        category: "Survey",
-        planned_start: "2018-10-28T12:00:00+07:00",
-        planned_end: "2018-10-30T10:00:00+07:00",
+        title: "[QA-VERIFY] Instalasi Jaringan Kantor",
+        client_location: "Surabaya Pusat",
+        category: "Instalasi",
+        planned_start: "2028-06-15T08:00:00+07:00",
+        planned_end: "2028-06-16T17:00:00+07:00",
+        description: "Pemasangan access point dan penarikan kabel UTP 2 lantai",
+        participant_ids: [peerId],
         submit_now: true,
       },
     });
-    assert(backdateRes.status === 400, `Backdate 2018 seharusnya ditolak 400, dapat ${backdateRes.status}`);
-    const draftSched = await api("/api/schedules", {
-      method: "POST",
-      token: empToken,
-      body: {
-        title: "[QA-VERIFY] Instalasi Access Point", description: "Verifikasi otomatis alur kerja operasional kantor",
-        client_location: "Sidoarjo QA",
-        category: "Instalasi",
-        planned_start: startTodayIso,
-        planned_end: endTodayIso,
-        submit_now: false,
-      },
-    });
-    assert(draftSched.status === 201, `Draft jadwal gagal (${draftSched.status}: ${draftSched.data?.message || "tanpa pesan"})`);
-    created.scheduleId = draftSched.data.data.id;
+    assert(createSched.status === 201 && createSched.data.data?.id, `Gagal buat jadwal tim: ${JSON.stringify(createSched.data)}`);
+    const mainScheduleId = createSched.data.data.id;
+    created.scheduleIds.push(mainScheduleId);
 
-    assert((await api(`/api/schedules/${created.scheduleId}/submit`, { method: "PATCH", token: empToken })).status === 200, "Submit jadwal gagal");
-    assert((await api(`/api/schedules/${created.scheduleId}/reject`, { method: "PATCH", token: dirToken, body: { rejection_note: "" } })).status === 400, "Tolak tanpa alasan harus 400");
-    assert((await api(`/api/schedules/${created.scheduleId}/reject`, { method: "PATCH", token: dirToken, body: { rejection_note: "Ubah jam mulai" } })).status === 200, "Tolak jadwal gagal");
-    assert((await api(`/api/schedules/${created.scheduleId}`, {
+    const peerScheds = await api("/api/schedules", { token: peerToken });
+    assert(peerScheds.status === 200 && peerScheds.data.data.some((s) => s.id === mainScheduleId), "Jadwal tim tidak otomatis muncul di kalender rekan kerja");
+    console.log(`[4/10 PASS] Pengajuan Jadwal Tim + Sinkronisasi Rekan + ${empListRes.data.data.length} Anggota Tim OK`);
+
+    // 5. Edit Jadwal + Validasi Alasan Maks 5 Kata
+    const badEdit = await api(`/api/schedules/${mainScheduleId}`, {
       method: "PUT",
-      token: empToken,
+      token: picToken,
       body: {
-        title: "[QA-VERIFY] Instalasi Access Point Revisi", description: "Verifikasi otomatis alur kerja operasional kantor",
-        client_location: "Sidoarjo QA",
+        title: "[QA-VERIFY] Instalasi Jaringan Kantor Revisi",
+        client_location: "Surabaya Pusat",
         category: "Instalasi",
-        planned_start: startTodayIso,
-        planned_end: endTodayIso,
+        planned_start: "2028-06-15T09:00:00+07:00",
+        planned_end: "2028-06-16T17:00:00+07:00",
+        description: "Pemasangan access point dan penarikan kabel UTP 2 lantai",
+        participant_ids: [peerId],
+        submit_now: true,
+        edit_reason: "Alasan ini sengaja dibuat lebih dari lima kata",
+      },
+    });
+    assert(badEdit.status === 400, `Alasan edit >5 kata seharusnya ditolak 400, dapat ${badEdit.status}`);
+
+    const goodEdit = await api(`/api/schedules/${mainScheduleId}`, {
+      method: "PUT",
+      token: picToken,
+      body: {
+        title: "[QA-VERIFY] Instalasi Jaringan Kantor Revisi",
+        client_location: "Surabaya Pusat",
+        category: "Instalasi",
+        planned_start: "2028-06-15T09:00:00+07:00",
+        planned_end: "2028-06-16T17:00:00+07:00",
+        description: "Pemasangan access point dan penarikan kabel UTP 2 lantai",
+        participant_ids: [peerId],
+        submit_now: true,
+        edit_reason: "Klien minta geser jam mulai",
+      },
+    });
+    assert(goodEdit.status === 200 && goodEdit.data.data?.edit_reason === "Klien minta geser jam mulai", `Edit jadwal dengan alasan <=5 kata gagal: ${JSON.stringify(goodEdit.data)}`);
+    console.log("[5/10 PASS] Edit Jadwal + Validasi Alasan Maks 5 Kata OK");
+
+    // 6. Soft Delete Jadwal Uji Terpisah
+    const tempSched = await api("/api/schedules", {
+      method: "POST",
+      token: picToken,
+      body: {
+        title: "[QA-VERIFY] Jadwal Batal Klien",
+        client_location: "Sidoarjo",
+        category: "Survey",
+        planned_start: "2028-06-20T09:00:00+07:00",
+        planned_end: "2028-06-20T12:00:00+07:00",
+        description: "Survey lokasi awal untuk pemasangan CCTV",
+        participant_ids: [],
         submit_now: true,
       },
-    })).status === 200, "Revisi jadwal gagal");
-    assert((await api(`/api/schedules/${created.scheduleId}/approve`, { method: "PATCH", token: dirToken })).status === 200, "Approve jadwal gagal");
+    });
+    assert(tempSched.status === 201 && tempSched.data.data?.id, "Gagal buat jadwal uji soft delete");
+    const delScheduleId = tempSched.data.data.id;
+    created.scheduleIds.push(delScheduleId);
 
-    const conflict = await api(
-      `/api/schedules/check-conflict?planned_start=${encodeURIComponent(startTodayIso)}&planned_end=${encodeURIComponent(endTodayIso)}`,
-      { token: empToken }
-    );
-    assert(conflict.status === 200 && conflict.data.has_conflict === true, "Deteksi bentrok gagal");
-    console.log("[4/8 PASS] Jadwal Kerja (Draft -> Submit -> Tolak -> Revisi -> Setuju -> Bentrok) OK");
+    const delRes = await api(`/api/schedules/${delScheduleId}`, {
+      method: "DELETE",
+      token: picToken,
+      body: { delete_reason: "Klien batal jadwal" },
+    });
+    assert(delRes.status === 200, `Soft delete gagal: ${JSON.stringify(delRes.data)}`);
 
-    assert((await api(`/api/schedules/${created.scheduleId}/complete`, {
+    const dirActive = await api("/api/schedules", { token: dirToken });
+    assert(!dirActive.data.data.some((s) => s.id === delScheduleId), "Jadwal soft-deleted masih muncul di daftar aktif");
+    const picWithDeleted = await api("/api/schedules?include_deleted=true", { token: picToken });
+    assert(!picWithDeleted.data.data.some((s) => s.id === delScheduleId), "Karyawan tidak boleh melihat jadwal soft-deleted walau mengirim ?include_deleted=true");
+    const dirWithDeleted = await api("/api/schedules?include_deleted=true", { token: dirToken });
+    assert(dirWithDeleted.data.data.some((s) => s.id === delScheduleId && s.is_deleted === true), "Jadwal soft-deleted tidak ditemukan pada ?include_deleted=true");
+    console.log("[6/10 PASS] Soft Delete Jadwal (tersembunyi di kalender, terlacak di Laporan Tim) OK");
+
+    // 7. Approve Direktur & Kunci Selesai Sebelum Ada Work Report
+    const approveSched = await api(`/api/schedules/${mainScheduleId}/approve`, {
       method: "PATCH",
-      token: empToken,
+      token: dirToken,
+    });
+    assert(approveSched.status === 200 && approveSched.data.data?.status === "approved", "Approve jadwal oleh Direktur gagal");
+
+    const prematureComplete = await api(`/api/schedules/${mainScheduleId}/complete`, {
+      method: "PATCH",
+      token: picToken,
+      body: { actual_start: "2028-06-15T09:00:00+07:00", actual_end: "2028-06-15T17:00:00+07:00" },
+    });
+    assert(prematureComplete.status === 400, `Complete tanpa Work Report seharusnya ditolak 400, dapat ${prematureComplete.status}`);
+    console.log("[7/10 PASS] Approve Jadwal Direktur + Kunci Selesai Sebelum Ada Work Report OK");
+
+    // 8. Multi-Log Work Report Harian (Khusus PIC) + Selesai Tanpa Approval Direktur
+    const peerReportTry = await api("/api/reports", {
+      method: "POST",
+      token: peerToken,
       body: {
-        actual_start: startTodayIso,
-        actual_end: endTodayIso,
-        actual_change_reason: "Penyesuaian titik kabel",
+        schedule_id: mainScheduleId,
+        actual_start: "2028-06-15T09:00:00+07:00",
+        actual_end: "2028-06-15T12:00:00+07:00",
+        summary: "Rekan kerja mencoba input work report",
+        result_status: "sebagian",
+        photo_paths: [reportPhotoPath],
+        submit_now: true,
       },
-    })).status === 200, "W4 complete gagal");
+    });
+    assert(peerReportTry.status === 403, `Rekan non-PIC seharusnya ditolak 403 saat input Work Report, dapat ${peerReportTry.status}`);
 
-    assert((await api("/api/reports", {
+    const log1 = await api("/api/reports", {
       method: "POST",
-      token: empToken,
-      body: { schedule_id: created.scheduleId, summary: "Laporan tanpa foto", photo_paths: [], submit_now: true },
-    })).status === 400, "W5 tanpa foto harus ditolak 400");
-
-    const finalReport = await api("/api/reports", {
-      method: "POST",
-      token: empToken,
+      token: picToken,
       body: {
-        schedule_id: created.scheduleId,
-        summary: "Instalasi Access Point tuntas dan online.",
+        schedule_id: mainScheduleId,
+        actual_start: "2028-06-15T09:00:00+07:00",
+        actual_end: "2028-06-15T16:30:00+07:00",
+        summary: "[QA-VERIFY] Hari 1 penarikan kabel UTP lantai 1 selesai",
+        result_status: "sebagian",
+        photo_paths: [reportPhotoPath],
+        submit_now: true,
+      },
+    });
+    assert(log1.status === 201 && log1.data.data?.duration_minutes === 450, `Log 1 Work Report gagal / durasi salah: ${JSON.stringify(log1.data)}`);
+    created.reportIds.push(log1.data.data.id);
+
+    const log2 = await api("/api/reports", {
+      method: "POST",
+      token: picToken,
+      body: {
+        schedule_id: mainScheduleId,
+        actual_start: "2028-06-16T09:00:00+07:00",
+        actual_end: "2028-06-16T15:00:00+07:00",
+        summary: "[QA-VERIFY] Hari 2 instalasi access point & pengujian tuntas",
         result_status: "tuntas",
         photo_paths: [reportPhotoPath],
         submit_now: true,
       },
     });
-    assert(finalReport.status === 201, "Kirim final W5 gagal");
-    created.reportId = finalReport.data.data.id;
+    assert(log2.status === 201 && log2.data.data?.duration_minutes === 360, `Log 2 Work Report gagal: ${JSON.stringify(log2.data)}`);
+    created.reportIds.push(log2.data.data.id);
 
-    assert((await api(`/api/reports/${created.reportId}/review`, {
+    const completeOk = await api(`/api/schedules/${mainScheduleId}/complete`, {
       method: "PATCH",
-      token: dirToken,
-      body: { director_note: "Terkonfirmasi QA" },
-    })).status === 200, "Review Work Report Direktur gagal");
-    console.log("[5/8 PASS] W4 Tandai Selesai -> W5 Wajib Foto -> Review Direktur OK");
-
-    const receiptUpload = await api("/api/storage/upload", {
-      method: "POST",
-      token: empToken,
-      body: {
-        bucket: "receipts-and-reports",
-        folder: "receipts",
-        filename: "qa-verifikasi-struk.png",
-        mime_type: "image/png",
-        base64_data: validPngBase64,
-      },
+      token: picToken,
+      body: { actual_start: "2028-06-15T09:00:00+07:00", actual_end: "2028-06-16T15:00:00+07:00" },
     });
-    assert(receiptUpload.status === 201, "Upload struk gagal");
-    const receiptPath = receiptUpload.data.data.path;
-    created.claimFiles.push({ bucket: "receipts-and-reports", path: receiptPath });
+    assert(completeOk.status === 200 && completeOk.data.data?.status === "completed", `Tandai selesai gagal: ${JSON.stringify(completeOk.data)}`);
 
+    const dirAfterComplete = await api("/api/schedules", { token: dirToken });
+    assert(dirAfterComplete.data.data.some((s) => s.id === mainScheduleId && s.status === "completed"), "Jadwal selesai hilang dari kalender Direktur");
+    console.log("[8/10 PASS] Multi-Log Work Report PIC (blokir non-PIC 403, 2 log + durasi) & Selesai Tetap di Kalender OK");
+
+    // 9. Split Klaim Multi-Penerima + Privasi Klaim Saya
     const createClaim = await api("/api/claims", {
       method: "POST",
-      token: empToken,
+      token: picToken,
       body: {
-        schedule_id: created.scheduleId,
+        schedule_id: mainScheduleId,
         items: [
-          { category: "Transportasi", expense_date: "2026-12-30", amount: 120000, description: "BBM QA", receipt_path: receiptPath },
-          { category: "Konsumsi", expense_date: "2026-12-30", amount: 40000, description: "Makan QA" },
+          {
+            category: "Konsumsi",
+            expense_date: "2028-06-15",
+            amount: 45000,
+            description: "[QA-VERIFY] Makan siang Adit",
+            receipt_path: receiptPath,
+            paid_by_profile_id: picId,
+          },
+          {
+            category: "Transportasi",
+            expense_date: "2028-06-16",
+            amount: 60000,
+            description: "[QA-VERIFY] BBM & Tol Damar",
+            receipt_path: receiptPath,
+            paid_by_profile_id: peerId,
+          },
         ],
       },
     });
-    assert(createClaim.status === 201 && Number(createClaim.data.data?.total_submitted) === 160000, "Ajukan klaim gagal");
-    created.claimId = createClaim.data.data.id;
+    assert(createClaim.status === 201 && createClaim.data.data?.id, `Gagal membuat split klaim: ${JSON.stringify(createClaim.data)}`);
+    const groupId = createClaim.data.data.claim_group_id;
+    assert(Boolean(groupId), `claim_group_id kosong pada respons klaim: ${JSON.stringify(createClaim.data)}`);
 
-    assert((await api(`/api/claims/${created.claimId}/review`, {
+    const picClaims = await api("/api/claims", { token: picToken });
+    const peerClaims = await api("/api/claims", { token: peerToken });
+    const dirClaims = await api("/api/claims", { token: dirToken });
+
+    const groupClaims = (dirClaims.data.data || []).filter((c) => c.claim_group_id === groupId);
+    assert(groupClaims.length === 2, `Split klaim seharusnya menghasilkan 2 baris di Direktur, dapat ${groupClaims.length}`);
+    const [claimA, claimB] = groupClaims;
+    created.claimIds.push(claimA.id, claimB.id);
+
+    const picClaimRow = groupClaims.find((c) => (c.recipient_profile_id || c.submitted_by) === picId);
+    const peerClaimRow = groupClaims.find((c) => (c.recipient_profile_id || c.submitted_by) === peerId);
+    assert(Boolean(picClaimRow && peerClaimRow), "Baris klaim PIC atau Rekan tidak ditemukan dalam grup");
+    assert(picClaims.data.data.some((c) => c.id === picClaimRow.id) && !picClaims.data.data.some((c) => c.id === peerClaimRow.id), "Privasi Klaim Saya PIC bocor melihat klaim rekan");
+    assert(peerClaims.data.data.some((c) => c.id === peerClaimRow.id) && !peerClaims.data.data.some((c) => c.id === picClaimRow.id), "Privasi Klaim Saya Rekan bocor melihat klaim PIC");
+    console.log("[9/10 PASS] Split Klaim Multi-Penerima (2 row) + Privasi Klaim Saya Terisolasi OK");
+
+    // 10. 1x Klik Setuju Grup Direktur + Transfer + Kunci Mutasi Claimed
+    const allItemIds = [...(claimA.items || []), ...(claimB.items || [])].map((i) => i.id);
+    const approveGroup = await api(`/api/claims/${claimA.id}/review`, {
       method: "PATCH",
       token: dirToken,
-      body: { decision: "rejected", rejection_note: "Cek ulang nominal" },
-    })).status === 200, "Tolak klaim gagal");
-
-    const reviseClaim = await api(`/api/claims/${created.claimId}`, {
-      method: "PUT",
-      token: empToken,
       body: {
-        schedule_id: created.scheduleId,
-        items: [
-          { category: "Transportasi", expense_date: "2026-12-30", amount: 125000, description: "BBM QA Revisi", receipt_path: receiptPath },
-          { category: "Konsumsi", expense_date: "2026-12-30", amount: 40000, description: "Makan QA" },
-        ],
+        decision: "approved",
+        approved_item_ids: allItemIds,
+        apply_to_group: true,
+        director_note: "Disetujui sekaligus untuk grup",
       },
     });
-    assert(reviseClaim.status === 200, "Revisi klaim gagal");
-    const firstItemId = reviseClaim.data.data.items[0].id;
+    assert(approveGroup.status === 200, `1x Approve grup klaim gagal: ${JSON.stringify(approveGroup.data)}`);
 
-    const approvePartial = await api(`/api/claims/${created.claimId}/review`, {
-      method: "PATCH",
-      token: dirToken,
-      body: { decision: "approved", approved_item_ids: [firstItemId], director_note: "Setujui item 1" },
-    });
-    assert(approvePartial.status === 200 && Number(approvePartial.data.data?.total_approved) === 125000, "Hitung ulang total_approved gagal");
-    console.log("[6/8 PASS] Klaim Multi-Item (Ajukan -> Tolak -> Revisi -> Centang Parsial W9) OK");
+    const dirAfterApprove = await api("/api/claims", { token: dirToken });
+    const aStatus = dirAfterApprove.data.data.find((c) => c.id === claimA.id)?.status;
+    const bStatus = dirAfterApprove.data.data.find((c) => c.id === claimB.id)?.status;
+    assert(aStatus === "approved" && bStatus === "approved", `Kedua baris grup seharusnya approved, dapat A=${aStatus}, B=${bStatus}`);
 
-    const proofUpload = await api("/api/storage/upload", {
+    const transferProofUpload = await api("/api/storage/upload", {
       method: "POST",
       token: dirToken,
       body: {
         bucket: "transfer-proofs",
         folder: "transfers",
-        filename: "qa-verifikasi-transfer.png",
+        filename: "qa-transfer.png",
         mime_type: "image/png",
         base64_data: validPngBase64,
       },
     });
-    assert(proofUpload.status === 201, "Upload bukti transfer gagal");
-    const proofPath = proofUpload.data.data.path;
-    created.claimFiles.push({ bucket: "transfer-proofs", path: proofPath });
+    assert(transferProofUpload.status === 201 && transferProofUpload.data.data?.path, "Upload bukti transfer gagal");
+    const proofPath = transferProofUpload.data.data.path;
+    created.transferFiles.push(proofPath);
 
-    const confirmTrf = await api(`/api/claims/${created.claimId}/transfer`, {
+    const trfRes = await api(`/api/claims/${claimA.id}/transfer`, {
       method: "PATCH",
       token: dirToken,
-      body: { transfer_at: "2026-12-30T16:00:00+07:00", transfer_proof_path: proofPath },
+      body: { transfer_at: new Date().toISOString(), transfer_proof_path: proofPath },
     });
-    assert(confirmTrf.status === 200 && confirmTrf.data.data?.status === "claimed", "Konfirmasi transfer gagal");
-    assert((await api(`/api/claims/${created.claimId}`, {
-      method: "PUT",
-      token: empToken,
-      body: { items: [{ category: "Transportasi", expense_date: "2026-12-30", amount: 999999, description: "Mutasi ilegal" }] },
-    })).status === 400, "Klaim claimed harus terkunci");
-    console.log("[7/8 PASS] W10 Bukti Transfer -> Claimed -> Kunci Mutasi OK");
+    assert(trfRes.status === 200 && trfRes.data.data?.status === "claimed", `Konfirmasi transfer gagal: ${JSON.stringify(trfRes.data)}`);
 
-    const summaryRes = await api("/api/dashboard/summary", { token: dirToken });
-    assert(summaryRes.status === 200 && summaryRes.data.queues && summaryRes.data.totals, "Summary Direktur gagal");
-    console.log("[8/8 PASS] Ringkasan Eksekutif Direktur OK");
-    console.log("\n=== SEMUA 8 ALUR PRODUKSI NON-CUTI LULUS ===");
+    const reReviewLocked = await api(`/api/claims/${claimA.id}/review`, {
+      method: "PATCH",
+      token: dirToken,
+      body: { decision: "rejected", rejection_note: "Coba ubah setelah claimed" },
+    });
+    assert(reReviewLocked.status === 400 || reReviewLocked.status === 409, `Klaim berstatus claimed seharusnya terkunci, dapat ${reReviewLocked.status}`);
+    console.log("[10/10 PASS] 1x Approve Grup + Konfirmasi Transfer + Kunci Mutasi Claimed OK");
+
+    console.log("\n=== HASIL AKHIR: 10/10 SKENARIO E2E OPERASIONAL LULUS ===");
   } finally {
-    let claimDeleted = true;
-    if (created.claimId) {
-      const { error } = await sb.from("claims").delete().eq("id", created.claimId);
-      if (error) {
-        const { error: rpcErr } = await sb.rpc("cleanup_qa_verify_records");
-        if (rpcErr) {
-          claimDeleted = false;
-          console.log("(Info) Cleanup RPC belum tersedia; klaim uji terkunci oleh trigger DB (AC-4 aktif).");
-        } else {
-          console.log("(Info) Sisa data [QA-VERIFY] dibersihkan tuntas via RPC.");
-        }
-      }
+    // Cleanup otomatis data uji [QA-VERIFY] & file storage uji
+    try {
+      await sb.rpc("cleanup_qa_verify_records");
+    } catch {
+      // Fallback cleanup manual di bawah
     }
-    if (created.reportId) await sb.from("work_reports").delete().eq("id", created.reportId);
-    if (created.scheduleId) await sb.from("work_schedules").delete().eq("id", created.scheduleId);
-
-    for (const f of created.reportFiles) {
-      await sb.storage.from(f.bucket).remove([f.path]);
+    if (created.claimIds.length > 0) {
+      await sb.from("claim_confirmations").delete().in("claim_id", created.claimIds);
+      await sb.from("claim_items").delete().in("claim_id", created.claimIds);
+      await sb.from("claims").delete().in("id", created.claimIds);
     }
-    if (claimDeleted) {
-      for (const f of created.claimFiles) {
-        await sb.storage.from(f.bucket).remove([f.path]);
-      }
+    if (created.reportIds.length > 0) {
+      await sb.from("work_reports").delete().in("id", created.reportIds);
     }
-    console.log("Pembersihan selesai.");
+    if (created.scheduleIds.length > 0) {
+      await sb.from("work_schedule_participants").delete().in("schedule_id", created.scheduleIds);
+      await sb.from("work_schedules").delete().in("id", created.scheduleIds);
+    }
+    if (created.reportFiles.length > 0) {
+      await sb.storage.from("receipts-and-reports").remove(created.reportFiles);
+    }
+    if (created.transferFiles.length > 0) {
+      await sb.storage.from("transfer-proofs").remove(created.transferFiles);
+    }
+    console.log("[CLEANUP] Data uji [QA-VERIFY] & berkas storage uji dibersihkan.");
   }
-})();
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

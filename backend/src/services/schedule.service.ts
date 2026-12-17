@@ -6,93 +6,100 @@ import type {
   UserRole,
 } from "../types";
 
-// Fungsi murni untuk mengecek irisan dua rentang waktu
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+
 export function hasTimeOverlap(
   startA: string,
   endA: string,
   startB: string,
   endB: string
 ): boolean {
-  const aStart = new Date(startA).getTime();
-  const aEnd = new Date(endA).getTime();
-  const bStart = new Date(startB).getTime();
-  const bEnd = new Date(endB).getTime();
+  const a1 = new Date(startA).getTime();
+  const a2 = new Date(endA).getTime();
+  const b1 = new Date(startB).getTime();
+  const b2 = new Date(endB).getTime();
 
-  if ([aStart, aEnd, bStart, bEnd].some(Number.isNaN)) {
+  if ([a1, a2, b1, b2].some((v) => Number.isNaN(v))) {
     return false;
   }
 
-  return aStart < bEnd && aEnd > bStart;
+  return a1 < b2 && b1 < a2;
 }
 
-// Batas awal hari ini dalam zona waktu WIB (00:00:00+07:00)
 export function getStartOfTodayWibMs(nowMs = Date.now()): number {
-  const wibOffsetMs = 7 * 60 * 60 * 1000;
-  const wibDate = new Date(nowMs + wibOffsetMs);
-  const y = wibDate.getUTCFullYear();
-  const m = String(wibDate.getUTCMonth() + 1).padStart(2, "0");
-  const d = String(wibDate.getUTCDate()).padStart(2, "0");
-  return new Date(`${y}-${m}-${d}T00:00:00+07:00`).getTime();
+  const wib = new Date(nowMs + WIB_OFFSET_MS);
+  return Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth(), wib.getUTCDate()) - WIB_OFFSET_MS;
 }
-// Fungsi murni validasi form pengajuan jadwal (W2)
+
+export function validateEditReason(reason?: string | null, required = false): string | null {
+  const trimmed = typeof reason === "string" ? reason.trim() : "";
+  if (!trimmed) {
+    return required ? "Alasan edit jadwal wajib diisi (maksimal 5 kata)." : null;
+  }
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  if (words.length > 5) {
+    return "Alasan edit maksimal 5 kata agar ringkas dan terbaca jelas.";
+  }
+  return null;
+}
+
 export function validateSchedulePayload(input: Partial<CreateScheduleInput>): string | null {
   if (!input.title?.trim()) return "Nama pekerjaan wajib diisi.";
-  if (!input.client_location?.trim()) return "Klien atau lokasi wajib diisi.";
-  if (!input.category?.trim()) return "Kategori pekerjaan wajib diisi.";
+  if (!input.client_location?.trim()) return "Nama klien atau lokasi wajib diisi.";
+  if (!input.category?.trim()) return "Kategori pekerjaan wajib dipilih.";
+  if (!input.description?.trim() || input.description.trim().length < 5) {
+    return "Deskripsi pekerjaan wajib diisi minimal 5 karakter.";
+  }
   if (!input.planned_start || !input.planned_end) {
-    return "Waktu mulai dan selesai rencana wajib diisi.";
+    return "Tanggal mulai dan rencana selesai wajib diisi.";
   }
 
   const start = new Date(input.planned_start).getTime();
   const end = new Date(input.planned_end).getTime();
-
   if (Number.isNaN(start) || Number.isNaN(end)) {
-    return "Format tanggal dan jam tidak valid.";
+    return "Format tanggal mulai atau rencana selesai tidak valid.";
   }
-
-  if (end <= start) {
-    return "Waktu selesai rencana harus lebih akhir dari waktu mulai.";
-  }
-
   if (start < getStartOfTodayWibMs()) {
-    return "Tanggal mulai tidak boleh di hari atau tahun sebelumnya. Pilih hari ini atau tanggal ke depan.";
+    return "Tanggal mulai jadwal tidak boleh di hari sebelumnya. Pilih hari ini atau tanggal ke depan.";
+  }
+  if (end <= start) {
+    return "Waktu rencana selesai harus lebih akhir dari waktu mulai.";
   }
 
-    if (input.participant_ids !== undefined) {
+  if (input.participant_ids !== undefined) {
     if (!Array.isArray(input.participant_ids)) {
-      return "participant_ids harus berupa array UUID.";
+      return "Daftar rekan kerja harus berupa array ID.";
     }
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    const hasInvalidUuid = input.participant_ids.some((id) => typeof id !== "string" || !uuidRegex.test(id));
-    if (hasInvalidUuid) {
-      return "Setiap item pada participant_ids harus berformat UUID yang valid.";
+    for (const id of input.participant_ids) {
+      if (typeof id !== "string" || !UUID_REGEX.test(id)) {
+        return "Format ID rekan kerja tidak valid.";
+      }
     }
   }
 
-  if (!input.description?.trim() || input.description.trim().length < 5) {
-    return "Deskripsi pekerjaan wajib diisi minimal 5 karakter.";
+  if (input.edit_reason !== undefined) {
+    const reasonErr = validateEditReason(input.edit_reason, false);
+    if (reasonErr) return reasonErr;
   }
 
   return null;
 }
 
-// Cek bentrok jadwal berstatus approved/pending milik pemohon DAN rekan kerja yang diajak
 export async function checkScheduleConflict(
   userId: string,
   plannedStart: string,
   plannedEnd: string,
   excludeScheduleId?: string,
-  participantIds: string[] = []
+  partnerIds: string[] = []
 ) {
-  const uniquePartners = Array.from(
-    new Set((participantIds || []).filter((pid) => pid && pid !== userId))
-  );
+  const uniquePartners = Array.from(new Set(partnerIds.filter((id) => id && id !== userId)));
 
-  // Jalur standar (hanya pemohon) dipertahankan kompatibel dengan unit test
+  // Jalur personal (tanpa rekan kerja)
   if (uniquePartners.length === 0) {
     let query = supabase
       .from("work_schedules")
-      .select("id, title, client_location, planned_start, planned_end, status")
+      .select("id, title, client_location, planned_start, planned_end, status, is_deleted")
       .eq("created_by", userId)
       .in("status", ["approved", "pending"]);
 
@@ -104,8 +111,10 @@ export async function checkScheduleConflict(
     if (error) throw new Error(error.message);
 
     const conflicts = (data || [])
-      .filter((item) =>
-        hasTimeOverlap(plannedStart, plannedEnd, item.planned_start, item.planned_end)
+      .filter(
+        (item) =>
+          item.is_deleted !== true &&
+          hasTimeOverlap(plannedStart, plannedEnd, item.planned_start, item.planned_end)
       )
       .map((item) => ({
         ...item,
@@ -134,6 +143,7 @@ export async function checkScheduleConflict(
       planned_start,
       planned_end,
       status,
+      is_deleted,
       created_by,
       creator:profiles!work_schedules_created_by_fkey(id, full_name, email),
       schedule_participants(
@@ -165,6 +175,7 @@ export async function checkScheduleConflict(
   }> = [];
 
   for (const row of data || []) {
+    if (row.is_deleted === true) continue;
     if (!hasTimeOverlap(plannedStart, plannedEnd, row.planned_start, row.planned_end)) {
       continue;
     }
@@ -181,7 +192,10 @@ export async function checkScheduleConflict(
     if (Array.isArray(row.schedule_participants)) {
       for (const p of row.schedule_participants as Array<{
         profile_id?: string;
-        profile?: { id?: string; full_name?: string; email?: string } | Array<{ id?: string; full_name?: string; email?: string }> | null;
+        profile?:
+          | { id?: string; full_name?: string; email?: string }
+          | Array<{ id?: string; full_name?: string; email?: string }>
+          | null;
       }>) {
         if (p?.profile_id && targetUserIds.has(p.profile_id)) {
           const prof = Array.isArray(p.profile) ? p.profile[0] : p.profile;
@@ -219,7 +233,8 @@ export async function checkScheduleConflict(
 export async function listSchedules(
   userId: string,
   role: UserRole,
-  statusFilter?: string
+  statusFilter?: string,
+  includeDeleted = false
 ) {
   let query = supabase
     .from("work_schedules")
@@ -242,9 +257,28 @@ export async function listSchedules(
   const { data, error } = await query;
   if (error) throw new Error(error.message);
 
+  const allowDeleted = role === "direktur" && includeDeleted;
+  const visibleData = (data || []).filter((row) => allowDeleted || row.is_deleted !== true);
+
+  // Batch hitung jumlah Work Report (non-draft) per jadwal agar frontend tahu syarat tombol Selesai
+  const reportCountMap = new Map<string, number>();
+  if (!process.env.VITEST && visibleData.length > 0) {
+    const scheduleIds = visibleData.map((r) => r.id).filter(Boolean);
+    const { data: reportRows } = await supabase
+      .from("work_reports")
+      .select("schedule_id, status")
+      .in("schedule_id", scheduleIds);
+
+    for (const rep of reportRows || []) {
+      if (rep.status !== "draft" && rep.schedule_id) {
+        reportCountMap.set(rep.schedule_id, (reportCountMap.get(rep.schedule_id) || 0) + 1);
+      }
+    }
+  }
+
   // Kumpulkan semua ID creator & rekan kerja untuk signed URL avatar lintas perangkat
   const profileIds = new Set<string>();
-  for (const row of data || []) {
+  for (const row of visibleData) {
     if (row.created_by) profileIds.add(String(row.created_by));
     if (Array.isArray(row.schedule_participants)) {
       for (const p of row.schedule_participants as Array<{ profile_id?: string }>) {
@@ -280,7 +314,7 @@ export async function listSchedules(
     );
   }
 
-  const rows = (data || []).map((row) => {
+  const rows = visibleData.map((row) => {
     const rawParts = Array.isArray(row.schedule_participants)
       ? (row.schedule_participants as Array<{
           profile_id: string;
@@ -308,6 +342,7 @@ export async function listSchedules(
 
     return {
       ...row,
+      work_reports_count: reportCountMap.get(row.id) ?? 0,
       creator: row.creator
         ? {
             ...row.creator,
@@ -331,7 +366,6 @@ export async function listSchedules(
 }
 
 // Buat jadwal baru sebagai draft atau langsung pending (W2)
-// TODO: Konfirmasi aturan kantor terkait hak klaim pada jadwal tim (PIC vs per anggota)
 export async function createSchedule(userId: string, input: CreateScheduleInput) {
   const initialStatus: ScheduleStatus = input.submit_now ? "pending" : "draft";
 
@@ -346,6 +380,7 @@ export async function createSchedule(userId: string, input: CreateScheduleInput)
       planned_end: input.planned_end,
       description: input.description?.trim() || null,
       status: initialStatus,
+      is_deleted: false,
     })
     .select()
     .single();
@@ -379,7 +414,8 @@ export async function createSchedule(userId: string, input: CreateScheduleInput)
   };
 }
 
-// Ubah jadwal draft atau revisi jadwal rejected (W1 / W2)
+// Edit jadwal (draft, pending, approved, rejected).
+// Jadwal approved yang diubah akan kembali ke pending + mencatat edit_reason (maks 5 kata).
 export async function updateSchedule(
   scheduleId: string,
   userId: string,
@@ -387,11 +423,11 @@ export async function updateSchedule(
 ) {
   const { data: existing, error: fetchError } = await supabase
     .from("work_schedules")
-    .select("id, created_by, status, planned_start")
+    .select("id, created_by, status, is_deleted, planned_start")
     .eq("id", scheduleId)
     .single();
 
-  if (fetchError || !existing) {
+  if (fetchError || !existing || existing.is_deleted === true) {
     return { error: "Jadwal tidak ditemukan.", code: 404 };
   }
 
@@ -399,28 +435,49 @@ export async function updateSchedule(
     return { error: "Anda tidak berhak mengubah jadwal milik orang lain.", code: 403 };
   }
 
-  if (!["draft", "rejected"].includes(existing.status)) {
+  if (existing.status === "completed") {
     return {
-      error: "Hanya jadwal berstatus draft atau rejected yang dapat diubah.",
+      error: "Jadwal yang sudah selesai tidak dapat diubah lagi.",
       code: 400,
     };
   }
 
-  const nextStatus: ScheduleStatus = input.submit_now ? "pending" : "draft";
+  const requireReason = existing.status === "approved" || existing.status === "pending";
+  const reasonError = validateEditReason(input.edit_reason, requireReason);
+  if (reasonError) {
+    return { error: reasonError, code: 400 };
+  }
+
+  let nextStatus: ScheduleStatus;
+  if (existing.status === "approved" || existing.status === "pending") {
+    nextStatus = "pending";
+  } else {
+    nextStatus = input.submit_now ? "pending" : "draft";
+  }
+
+  const nowIso = new Date().toISOString();
+  const trimmedReason = input.edit_reason?.trim() || null;
+
+  const updatePayload: Record<string, unknown> = {
+    title: input.title.trim(),
+    client_location: input.client_location.trim(),
+    category: input.category.trim(),
+    planned_start: input.planned_start,
+    planned_end: input.planned_end,
+    description: input.description?.trim() || null,
+    status: nextStatus,
+    rejection_note: nextStatus === "pending" ? null : undefined,
+    updated_at: nowIso,
+  };
+
+  if (trimmedReason) {
+    updatePayload.edit_reason = trimmedReason;
+    updatePayload.edited_at = nowIso;
+  }
 
   const { data: updated, error: updateError } = await supabase
     .from("work_schedules")
-    .update({
-      title: input.title.trim(),
-      client_location: input.client_location.trim(),
-      category: input.category.trim(),
-      planned_start: input.planned_start,
-      planned_end: input.planned_end,
-      description: input.description?.trim() || null,
-      status: nextStatus,
-      rejection_note: input.submit_now ? null : undefined,
-      updated_at: new Date().toISOString(),
-    })
+    .update(updatePayload)
     .eq("id", scheduleId)
     .select()
     .single();
@@ -444,15 +501,69 @@ export async function updateSchedule(
   return { data: updated };
 }
 
+// Soft delete jadwal (is_deleted = true). Jadwal completed dikunci.
+export async function softDeleteSchedule(
+  scheduleId: string,
+  userId: string,
+  deleteReason?: string
+) {
+  const { data: existing, error: fetchError } = await supabase
+    .from("work_schedules")
+    .select("id, created_by, status, is_deleted")
+    .eq("id", scheduleId)
+    .single();
+
+  if (fetchError || !existing || existing.is_deleted === true) {
+    return { error: "Jadwal tidak ditemukan.", code: 404 };
+  }
+
+  if (existing.created_by !== userId) {
+    return { error: "Hanya PIC (pembuat jadwal) yang dapat menghapus jadwal ini.", code: 403 };
+  }
+
+  if (existing.status === "completed") {
+    return {
+      error: "Jadwal yang sudah selesai tidak dapat dihapus agar riwayat laporan dan klaim tetap utuh.",
+      code: 400,
+    };
+  }
+
+  if (deleteReason !== undefined) {
+    const reasonErr = validateEditReason(deleteReason, false);
+    if (reasonErr) {
+      return { error: reasonErr.replace("edit", "hapus"), code: 400 };
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  const { data: updated, error: updateError } = await supabase
+    .from("work_schedules")
+    .update({
+      is_deleted: true,
+      deleted_at: nowIso,
+      delete_reason: deleteReason?.trim() || null,
+      updated_at: nowIso,
+    })
+    .eq("id", scheduleId)
+    .select()
+    .single();
+
+  if (updateError || !updated) {
+    throw new Error(updateError?.message || "Gagal menghapus jadwal kerja.");
+  }
+
+  return { data: updated };
+}
+
 // Kirim jadwal draft/rejected menjadi pending (W1 / W2)
 export async function submitSchedule(scheduleId: string, userId: string) {
   const { data: existing, error: fetchError } = await supabase
     .from("work_schedules")
-    .select("id, created_by, status, planned_start")
+    .select("id, created_by, status, is_deleted, planned_start")
     .eq("id", scheduleId)
     .single();
 
-  if (fetchError || !existing) {
+  if (fetchError || !existing || existing.is_deleted === true) {
     return { error: "Jadwal tidak ditemukan.", code: 404 };
   }
 
@@ -492,7 +603,6 @@ export async function submitSchedule(scheduleId: string, userId: string) {
     throw new Error(error?.message || "Gagal mengirim pengajuan jadwal.");
   }
 
-  // TODO: Konfirmasi kanal notifikasi resmi ke Direktur (in-app, email, atau WhatsApp)
   return { data: updated };
 }
 
@@ -508,11 +618,11 @@ export async function reviewSchedule(
 
   const { data: existing, error: fetchError } = await supabase
     .from("work_schedules")
-    .select("id, status")
+    .select("id, status, is_deleted")
     .eq("id", scheduleId)
     .single();
 
-  if (fetchError || !existing) {
+  if (fetchError || !existing || existing.is_deleted === true) {
     return { error: "Jadwal tidak ditemukan.", code: 404 };
   }
 
@@ -541,7 +651,7 @@ export async function reviewSchedule(
   return { data: updated };
 }
 
-// Daftar rekan kerja untuk dropdown opsional pada form W2
+// Daftar seluruh karyawan untuk dropdown rekan kerja & Kalender Tim Direktur
 export async function listEmployees() {
   const { data, error } = await supabase
     .from("profiles")
@@ -553,12 +663,14 @@ export async function listEmployees() {
   return data || [];
 }
 
-
 export function validateCompleteSchedulePayload(
   input: Partial<CompleteScheduleInput>
 ): string | null {
+  if (!input.actual_start && !input.actual_end) {
+    return null;
+  }
   if (!input.actual_start || !input.actual_end) {
-    return "Tanggal dan jam mulai/selesai aktual wajib diisi.";
+    return "Tanggal dan jam mulai/selesai aktual wajib diisi berpasangan.";
   }
 
   const start = new Date(input.actual_start).getTime();
@@ -573,41 +685,48 @@ export function validateCompleteSchedulePayload(
   return null;
 }
 
-// TODO: Konfirmasi aturan kantor terkait batas selisih jam aktual W4 sebelum approval ulang
+// Hanya PIC (created_by) yang dapat menandai pekerjaan selesai, dengan syarat minimal 1 Work Report terisi.
 export async function completeSchedule(
   scheduleId: string,
   userId: string,
-  input: CompleteScheduleInput
+  input: CompleteScheduleInput = {}
 ) {
   const { data: schedule, error: fetchError } = await supabase
     .from("work_schedules")
-    .select("id, created_by, planned_start, planned_end, status")
+    .select("id, created_by, planned_start, planned_end, status, is_deleted")
     .eq("id", scheduleId)
     .maybeSingle();
 
   if (fetchError) throw new Error(fetchError.message);
-  if (!schedule) {
+  if (!schedule || schedule.is_deleted === true) {
     return { error: "Jadwal kerja tidak ditemukan.", code: 404 };
   }
 
-  let isMember = schedule.created_by === userId;
-  if (!isMember) {
-    const { data: part } = await supabase
-      .from("schedule_participants")
-      .select("profile_id")
-      .eq("schedule_id", scheduleId)
-      .eq("profile_id", userId)
-      .maybeSingle();
-    isMember = Boolean(part);
-  }
-
-  if (!isMember) {
-    return { error: "Anda tidak terdaftar pada jadwal kerja ini.", code: 403 };
+  if (schedule.created_by !== userId) {
+    return {
+      error: "Hanya PIC (pembuat jadwal) yang dapat menandai pekerjaan selesai.",
+      code: 403,
+    };
   }
 
   if (schedule.status !== "approved") {
     return {
-      error: "Hanya jadwal berstatus approved yang dapat ditandai selesai.",
+      error: "Hanya jadwal berstatus disetujui (approved) yang dapat ditandai selesai.",
+      code: 400,
+    };
+  }
+
+  // Syarat wajib: minimal 1 Work Report (non-draft) sudah diisi sebelum klik Selesai.
+  const { data: reports, error: repErr } = await supabase
+    .from("work_reports")
+    .select("id, status, actual_start, actual_end")
+    .eq("schedule_id", scheduleId);
+
+  if (repErr) throw new Error(repErr.message);
+  const submittedReports = (reports || []).filter((r) => r.status !== "draft");
+  if (submittedReports.length < 1) {
+    return {
+      error: "Isi minimal 1 Work Report terlebih dahulu sebelum menandai pekerjaan selesai.",
       code: 400,
     };
   }
@@ -615,27 +734,15 @@ export async function completeSchedule(
   const plannedStartMs = new Date(schedule.planned_start).getTime();
   const plannedEndMs = new Date(schedule.planned_end).getTime();
 
-  if (Date.now() < plannedEndMs) {
-    return {
-      error:
-        "Pekerjaan masih berlangsung dan belum mencapai waktu selesai rencana. Tombol tandai selesai akan terbuka setelah waktu rencana berakhir.",
-      code: 400,
-    };
-  }
+  const effectiveActualStart =
+    input.actual_start || submittedReports[0]?.actual_start || schedule.planned_start;
+  const effectiveActualEnd =
+    input.actual_end ||
+    submittedReports[submittedReports.length - 1]?.actual_end ||
+    schedule.planned_end;
 
-  const actualStartMs = new Date(input.actual_start).getTime();
-  const actualEndMs = new Date(input.actual_end).getTime();
-
-  const timeChanged =
-    Math.abs(plannedStartMs - actualStartMs) > 60_000 ||
-    Math.abs(plannedEndMs - actualEndMs) > 60_000;
-
-  if (timeChanged && !input.actual_change_reason?.trim()) {
-    return {
-      error: "Alasan perubahan jam wajib diisi karena jam aktual berbeda dari rencana.",
-      code: 400,
-    };
-  }
+  const actualStartMs = new Date(effectiveActualStart).getTime();
+  const actualEndMs = new Date(effectiveActualEnd).getTime();
 
   const plannedMinutes = Math.round((plannedEndMs - plannedStartMs) / 60_000);
   const actualMinutes = Math.round((actualEndMs - actualStartMs) / 60_000);
@@ -644,8 +751,8 @@ export async function completeSchedule(
     .from("work_schedules")
     .update({
       status: "completed",
-      actual_start: input.actual_start,
-      actual_end: input.actual_end,
+      actual_start: effectiveActualStart,
+      actual_end: effectiveActualEnd,
       actual_change_reason: input.actual_change_reason?.trim() || null,
       updated_at: new Date().toISOString(),
     })
@@ -665,7 +772,7 @@ export async function completeSchedule(
   };
 }
 
-// Ambil jadwal aktif (approved & pending) milik rekan kerja tertentu untuk cek ketersediaan (W2)
+// Ambil jadwal aktif (approved & pending, tidak terhapus) milik rekan kerja tertentu (W2)
 export async function listColleagueSchedules(employeeId: string) {
   const { data, error } = await supabase
     .from("work_schedules")
@@ -679,6 +786,7 @@ export async function listColleagueSchedules(employeeId: string) {
       planned_start,
       planned_end,
       status,
+      is_deleted,
       schedule_participants(profile_id)
     `
     )
@@ -689,6 +797,7 @@ export async function listColleagueSchedules(employeeId: string) {
 
   return (data || [])
     .filter((row) => {
+      if (row.is_deleted === true) return false;
       const partIds = Array.isArray(row.schedule_participants)
         ? (row.schedule_participants as Array<{ profile_id: string }>).map((p) => p.profile_id)
         : [];

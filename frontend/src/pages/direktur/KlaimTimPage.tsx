@@ -136,6 +136,11 @@ export function KlaimTimPage() {
   const [transferModalError, setTransferModalError] = useState<string | null>(
     null
   );
+  const [missingBankWarning, setMissingBankWarning] = useState<{
+    names: string[];
+    action: "approve" | "transfer";
+    claim: ExpenseClaimItem;
+  } | null>(null);
 
   const loadClaims = useCallback(async () => {
     setLoading(true);
@@ -164,6 +169,12 @@ export function KlaimTimPage() {
 
   useEffect(() => {
     void loadClaims();
+  }, [loadClaims]);
+
+  useEffect(() => {
+    const onRealtime = () => { void loadClaims(); };
+    window.addEventListener("pas:realtime-updated", onRealtime);
+    return () => window.removeEventListener("pas:realtime-updated", onRealtime);
   }, [loadClaims]);
 
   // Honor ?claimId= updates once per query param when navigated from notifications
@@ -198,7 +209,17 @@ export function KlaimTimPage() {
     );
   }, [filteredClaims, selectedClaimId, queryClaimId]);
 
-  const openTransferModal = useCallback((claim: ExpenseClaimItem) => {
+  const openTransferModal = useCallback((claim: ExpenseClaimItem, forceOpen = false) => {
+    const hasBank = Boolean(
+      claim.bank_snapshot?.bank_account_number?.trim() ||
+        claim.recipient?.bank_account_number?.trim() ||
+        claim.submitter?.bank_account_number?.trim()
+    );
+    if (!forceOpen && !hasBank) {
+      const recName = claim.recipient?.full_name || claim.submitter?.full_name || "Karyawan";
+      setMissingBankWarning({ names: [recName], action: "transfer", claim });
+      return;
+    }
     setTransferClaim(claim);
     setTransferAt(toLocalDateTimeInput(new Date().toISOString()));
     setTransferProofPath("");
@@ -287,8 +308,34 @@ export function KlaimTimPage() {
 
   async function handleReview(
     claim: ExpenseClaimItem,
-    decision: "approved" | "rejected"
+    decision: "approved" | "rejected",
+    bypassBankWarning = false
   ) {
+    if (decision === "approved" && !bypassBankWarning) {
+      const targetClaims = claim.claim_group_id
+        ? claims.filter(
+            (c) => c.claim_group_id === claim.claim_group_id && c.status === "pending"
+          )
+        : [claim];
+      const missingNames = Array.from(
+        new Set(
+          targetClaims
+            .filter(
+              (c) =>
+                !(
+                  c.bank_snapshot?.bank_account_number?.trim() ||
+                  c.recipient?.bank_account_number?.trim() ||
+                  c.submitter?.bank_account_number?.trim()
+                )
+            )
+            .map((c) => c.recipient?.full_name || c.submitter?.full_name || "Karyawan")
+        )
+      );
+      if (missingNames.length > 0) {
+        setMissingBankWarning({ names: missingNames, action: "approve", claim });
+        return;
+      }
+    }
     const note = (notesByClaim[claim.id] || "").trim();
     if (decision === "rejected" && !note) {
       const msg =
@@ -298,10 +345,16 @@ export function KlaimTimPage() {
       return;
     }
 
-    const checkMap = checkedByClaim[claim.id] || {};
-    const approvedItemIds = (claim.items || [])
-      .filter((it) => checkMap[it.id])
-      .map((it) => it.id);
+    const pendingGroupClaims = claim.claim_group_id
+      ? claims.filter(
+          (c) => c.claim_group_id === claim.claim_group_id && c.status === "pending"
+        )
+      : [claim];
+
+    const approvedItemIds = pendingGroupClaims.flatMap((c) => {
+      const cmap = checkedByClaim[c.id] || {};
+      return (c.items || []).filter((it) => cmap[it.id] !== false).map((it) => it.id);
+    });
 
     if (decision === "approved" && approvedItemIds.length === 0) {
       setErrorMessage(
@@ -323,6 +376,7 @@ export function KlaimTimPage() {
             decision,
             approved_item_ids:
               decision === "approved" ? approvedItemIds : undefined,
+            apply_to_group: true,
             director_note: note || undefined,
             rejection_note: decision === "rejected" ? note : undefined,
           }),
@@ -599,12 +653,12 @@ export function KlaimTimPage() {
                     </div>
                     <div className="flex items-center gap-2.5">
                       <UserAvatar
-                        name={claim.submitter?.full_name || "Karyawan"}
+                        name={claim.recipient?.full_name || claim.submitter?.full_name || "Karyawan"}
                         size="sm"
                       />
                       <div className="min-w-0">
                         <p className="truncate text-xs font-bold text-ink">
-                          {claim.submitter?.full_name || "Karyawan"}
+                          {claim.recipient?.full_name || claim.submitter?.full_name || "Karyawan"}
                         </p>
                         <p className="text-xs font-extrabold text-muted">
                           {formatRupiah(
@@ -623,11 +677,64 @@ export function KlaimTimPage() {
 
           {activeClaim && (
             <div className="space-y-4">
+              {activeClaim.claim_group_id &&
+                claims.filter((c) => c.claim_group_id === activeClaim.claim_group_id).length > 1 && (
+                  <section className="rounded-[16px] border border-amber-200 bg-amber-50/70 p-4 text-xs">
+                    <p className="font-extrabold text-amber-950">
+                      Klaim multi-penerima dalam 1 pekerjaan (1x klik Setuju berlaku untuk seluruh penerima, transfer tetap per rekening):
+                    </p>
+                    <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {claims
+                        .filter((c) => c.claim_group_id === activeClaim.claim_group_id)
+                        .map((sib) => {
+                          const recName =
+                            sib.recipient?.full_name || sib.submitter?.full_name || "Karyawan";
+                          const bank = sib.bank_snapshot;
+                          const bankText = bank?.bank_account_number
+                            ? `${bank.bank_name || "Bank"} · ${bank.bank_account_number} (${bank.bank_account_holder || recName})`
+                            : "Rekening belum diisi di Profil";
+                          return (
+                            <button
+                              key={sib.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedClaimId(sib.id);
+                                setSelectedItemId(null);
+                              }}
+                              className={`flex cursor-pointer flex-col gap-0.5 rounded-[12px] border p-2.5 text-left transition-colors ${
+                                sib.id === activeClaim.id
+                                  ? "border-pr bg-card"
+                                  : "border-amber-200 bg-card/70 hover:bg-card"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-extrabold text-ink">{recName}</span>
+                                <span className="font-extrabold text-pr-text">
+                                  {formatRupiah(
+                                    sib.status === "pending"
+                                      ? sib.total_submitted
+                                      : sib.total_approved || sib.total_submitted
+                                  )}
+                                </span>
+                              </div>
+                              <span className="text-[11px] text-muted">
+                                {sib.claim_number} · {STATUS_META[sib.status].label}
+                              </span>
+                              <span className="text-[11px] font-semibold text-ink">
+                                {bankText}
+                              </span>
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </section>
+                )}
+
               {/* Employee Info Banner */}
               <section className="pas-stagger-in flex flex-wrap items-center justify-between gap-4 rounded-[18px] border border-line bg-card p-5">
                 <div className="flex min-w-0 items-center gap-3.5">
                   <UserAvatar
-                    name={activeClaim.submitter?.full_name || "Karyawan"}
+                    name={activeClaim.recipient?.full_name || activeClaim.submitter?.full_name || "Karyawan"}
                     size="lg"
                   />
                   <div className="min-w-0">
@@ -640,7 +747,7 @@ export function KlaimTimPage() {
                       </StatusPill>
                     </div>
                     <h2 className="mt-1 truncate text-base font-extrabold text-ink">
-                      {activeClaim.submitter?.full_name || "Karyawan"}
+                      {activeClaim.recipient?.full_name || activeClaim.submitter?.full_name || "Karyawan"}
                       {activeClaim.submitter?.jabatan
                         ? ` · ${activeClaim.submitter.jabatan}`
                         : ""}
@@ -750,49 +857,6 @@ export function KlaimTimPage() {
                       </p>
                     </div>
                   </div>
-
-                  {/* Peringatan Anomali, Konfirmasi Tim, & Pecahan Transfer per Karyawan */}
-                  {activeClaim.anomaly_flag === "single_recipient_on_team_schedule" && (
-                    <div
-                      role="alert"
-                      className="rounded-[14px] border border-[#6a3800]/25 bg-warn px-4 py-3 text-xs font-semibold text-wat"
-                    >
-                      <strong>Perlu Tinjau · Diklaim Penuh oleh 1 Orang:</strong> Jadwal kerja tim ini mengarahkan 100% nominal klaim ke 1 rekening saja. Pastikan konfirmasi rekan tim sebelum mencairkan dana.
-                    </div>
-                  )}
-
-                  {activeClaim.confirmations && activeClaim.confirmations.length > 0 && (
-                    <div className="space-y-2 rounded-[14px] border border-line bg-field px-4 py-3 text-xs">
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-muted">
-                        Status Konfirmasi Rekan Tim
-                      </p>
-                      <ul className="space-y-1.5">
-                        {activeClaim.confirmations.map((conf) => (
-                          <li key={conf.id} className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-semibold text-ink">
-                              {conf.profile?.full_name || "Rekan tim"}
-                              {conf.dispute_reason ? ` · Sanggahan: "${conf.dispute_reason}"` : ""}
-                            </span>
-                            <StatusPill
-                              tone={
-                                conf.status === "confirmed"
-                                  ? "success"
-                                  : conf.status === "disputed"
-                                    ? "danger"
-                                    : "warning"
-                              }
-                            >
-                              {conf.status === "confirmed"
-                                ? "Sesuai"
-                                : conf.status === "disputed"
-                                  ? "Disanggah"
-                                  : "Menunggu"}
-                            </StatusPill>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
 
                   {(() => {
                     const grouped = new Map<string, { name: string; bank: string; total: number }>();
@@ -1522,6 +1586,50 @@ export function KlaimTimPage() {
         tone={toast?.tone}
         onClose={() => setToast(null)}
       />
+      <AppModal
+        open={Boolean(missingBankWarning)}
+        onClose={() => setMissingBankWarning(null)}
+        title="Nomor Rekening Karyawan Belum Diisi"
+        subtitle="Diperlukan agar proses transfer reimbursement tepat tujuan"
+        maxWidthClass="max-w-md"
+      >
+        {missingBankWarning && (
+          <div className="space-y-4">
+            <div className="rounded-[12px] border border-amber-300 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-950">
+              <p className="font-extrabold">
+                {missingBankWarning.names.join(", ")} belum ada nomor rekening di Profil.
+              </p>
+              <p className="mt-1">
+                Harap hubungi{" "}
+                <strong>{missingBankWarning.names.join(", ")}</strong> tersebut untuk
+                melengkapi nomor rekening di menu Profil sebelum pencairan dana dilakukan.
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-3">
+              <button
+                type="button"
+                onClick={() => setMissingBankWarning(null)}
+                className="min-h-[40px] cursor-pointer rounded-[10px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink hover:bg-soft"
+              >
+                Tutup
+              </button>
+              {missingBankWarning.action === "approve" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = missingBankWarning.claim;
+                    setMissingBankWarning(null);
+                    void handleReview(target, "approved", true);
+                  }}
+                  className="min-h-[40px] cursor-pointer rounded-[10px] bg-pr px-4 py-2 text-xs font-bold text-ink hover:bg-pr-hover"
+                >
+                  Tetap Setujui (Transfer Menyusul)
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </AppModal>
     </div>
   );
 }

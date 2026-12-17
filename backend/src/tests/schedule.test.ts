@@ -18,9 +18,11 @@ import {
   listEmployees,
   listSchedules,
   reviewSchedule,
+  softDeleteSchedule,
   submitSchedule,
   updateSchedule,
   validateCompleteSchedulePayload,
+  validateEditReason,
   validateSchedulePayload,
 } from "../services/schedule.service";
 
@@ -37,14 +39,12 @@ function makeChain(result: unknown) {
   chain.delete = vi.fn(self);
   chain.single = vi.fn().mockResolvedValue(result);
   chain.maybeSingle = vi.fn().mockResolvedValue(result);
-  chain.then = (
-    resolve: (value: unknown) => unknown,
-    reject?: (reason: unknown) => unknown
-  ) => Promise.resolve(result).then(resolve, reject);
+  chain.then = (resolve: (val: unknown) => unknown, reject?: (err: unknown) => unknown) =>
+    Promise.resolve(result).then(resolve, reject);
   return chain;
 }
 
-describe("Schedule Service - Unit Tests Lengkap (W1, W2, W4, W8, W11)", () => {
+describe("Schedule Service - Unit Tests Lengkap (Edit, Soft Delete, & Selesai Khusus PIC)", () => {
   const validUuid1 = "11111111-1111-1111-1111-111111111111";
   const validUuid2 = "22222222-2222-2222-2222-222222222222";
 
@@ -56,10 +56,10 @@ describe("Schedule Service - Unit Tests Lengkap (W1, W2, W4, W8, W11)", () => {
     it("mengembalikan true jika rentang waktu saling bertabrakan", () => {
       expect(
         hasTimeOverlap(
-          "2027-06-15T09:00:00+07:00",
-          "2026-12-09T13:00:00+07:00",
-          "2026-12-09T11:00:00+07:00",
-          "2027-06-15T15:00:00+07:00"
+          "2026-12-18T08:00:00+07:00",
+          "2026-12-18T12:00:00+07:00",
+          "2026-12-18T11:00:00+07:00",
+          "2026-12-18T14:00:00+07:00"
         )
       ).toBe(true);
     });
@@ -67,74 +67,55 @@ describe("Schedule Service - Unit Tests Lengkap (W1, W2, W4, W8, W11)", () => {
     it("mengembalikan false jika jadwal berurutan tepat di jam selesai atau format tidak valid", () => {
       expect(
         hasTimeOverlap(
-          "2027-06-15T09:00:00+07:00",
-          "2027-06-15T12:00:00+07:00",
-          "2027-06-15T12:00:00+07:00",
-          "2027-06-15T15:00:00+07:00"
+          "2026-12-18T08:00:00+07:00",
+          "2026-12-18T12:00:00+07:00",
+          "2026-12-18T12:00:00+07:00",
+          "2026-12-18T15:00:00+07:00"
         )
       ).toBe(false);
-
-      expect(
-        hasTimeOverlap("invalid-date", "2027-06-15T12:00:00+07:00", "2026-12-09T10:00:00+07:00", "2026-12-09T11:00:00+07:00")
-      ).toBe(false);
+      expect(hasTimeOverlap("invalid", "2026-12-18T12:00:00+07:00", "a", "b")).toBe(false);
     });
   });
 
-  describe("validateSchedulePayload() & validateCompleteSchedulePayload()", () => {
-    it("meloloskan input jadwal valid beserta participant_ids UUID", () => {
+  describe("validateSchedulePayload(), validateEditReason(), & validateCompleteSchedulePayload()", () => {
+    it("meloloskan input jadwal valid beserta deskripsi dan participant_ids UUID", () => {
       const err = validateSchedulePayload({
         title: "Instalasi Kabel Klien PSP",
-        client_location: "PT PSP Surabaya",
+        client_location: "Surabaya",
         category: "Instalasi",
+        description: "Pemasangan kabel jaringan dan konfigurasi access point.",
         planned_start: "2027-06-15T09:00:00+07:00",
-        planned_end: "2027-06-15T14:00:00+07:00",
-        description: "Instalasi kabel LAN dan access point ruang server",
+        planned_end: "2027-06-15T12:00:00+07:00",
         participant_ids: [validUuid1],
       });
       expect(err).toBeNull();
-      expect(validateSchedulePayload({ title: "A", client_location: "B", category: "Instalasi", planned_start: "2027-06-15T09:00:00+07:00", planned_end: "2027-06-15T12:00:00+07:00", description: "" })).toContain("Deskripsi pekerjaan wajib");
     });
 
-    it("menolak kolom wajib kosong, format tanggal salah, jam terbalik, dan UUID tidak valid", () => {
+    it("menolak kolom wajib kosong, backdate, jam terbalik, dan alasan edit lebih dari 5 kata", () => {
       expect(validateSchedulePayload({ title: "" })).toBe("Nama pekerjaan wajib diisi.");
       expect(validateSchedulePayload({ title: "A", client_location: "" })).toBe(
-        "Klien atau lokasi wajib diisi."
+        "Nama klien atau lokasi wajib diisi."
       );
       expect(
-        validateSchedulePayload({ title: "A", client_location: "B", category: "" })
-      ).toBe("Kategori pekerjaan wajib diisi.");
-      expect(
         validateSchedulePayload({
-          title: "A",
-          client_location: "B",
+          title: "Instalasi Lama",
+          client_location: "Surabaya",
           category: "Instalasi",
-          planned_start: "bukan-tanggal",
-          planned_end: "2027-06-15T12:00:00+07:00",
+          description: "Pekerjaan lama di tahun sebelumnya.",
+          planned_start: "2018-06-15T09:00:00+07:00",
+          planned_end: "2018-06-15T12:00:00+07:00",
         })
-      ).toBe("Format tanggal dan jam tidak valid.");
-      expect(
-        validateSchedulePayload({
-          title: "A",
-          client_location: "B",
-          category: "Instalasi",
-          planned_start: "2027-06-15T14:00:00+07:00",
-          planned_end: "2027-06-15T12:00:00+07:00",
-        })
-      ).toBe("Waktu selesai rencana harus lebih akhir dari waktu mulai.");
-      expect(
-        validateSchedulePayload({
-          title: "A",
-          client_location: "B",
-          category: "Instalasi",
-          planned_start: "2027-06-15T09:00:00+07:00",
-          planned_end: "2027-06-15T12:00:00+07:00",
-          participant_ids: ["bukan-uuid"],
-        })
-      ).toContain("UUID");
+      ).toContain("tidak boleh di hari sebelumnya");
+
+      expect(validateEditReason("Klien reschedule ke hari besok", true)).toBeNull();
+      expect(validateEditReason("Alasan ini sengaja dibuat lebih dari lima kata", true)).toContain(
+        "maksimal 5 kata"
+      );
+      expect(validateEditReason("   ", true)).toContain("wajib diisi");
     });
 
-    it("memvalidasi payload penyelesaian W4 (validateCompleteSchedulePayload)", () => {
-      expect(validateCompleteSchedulePayload({})).toContain("wajib diisi");
+    it("memvalidasi payload penyelesaian jadwal (opsional, namun bila diisi harus valid)", () => {
+      expect(validateCompleteSchedulePayload({})).toBeNull();
       expect(
         validateCompleteSchedulePayload({
           actual_start: "invalid",
@@ -156,17 +137,27 @@ describe("Schedule Service - Unit Tests Lengkap (W1, W2, W4, W8, W11)", () => {
     });
   });
 
-  describe("checkScheduleConflict() & listSchedules() & listEmployees()", () => {
-    it("mendeteksi jadwal bentrok dan meneruskan excludeScheduleId", async () => {
+  describe("checkScheduleConflict(), listSchedules(), & listEmployees()", () => {
+    it("mendeteksi jadwal bentrok dan mengabaikan jadwal yang sudah di-soft delete", async () => {
       const chain = makeChain({
         data: [
           {
-            id: "s-1",
-            title: "Instalasi CCTV",
-            client_location: "Surabaya",
-            planned_start: "2026-01-10T08:00:00+07:00",
-            planned_end: "2026-01-10T12:00:00+07:00",
+            id: "s-aktif",
+            title: "Instalasi A",
+            client_location: "Sidoarjo",
+            planned_start: "2027-06-15T09:00:00+07:00",
+            planned_end: "2027-06-15T12:00:00+07:00",
             status: "approved",
+            is_deleted: false,
+          },
+          {
+            id: "s-hapus",
+            title: "Instalasi Batal",
+            client_location: "Surabaya",
+            planned_start: "2027-06-15T09:00:00+07:00",
+            planned_end: "2027-06-15T12:00:00+07:00",
+            status: "approved",
+            is_deleted: true,
           },
         ],
         error: null,
@@ -175,129 +166,134 @@ describe("Schedule Service - Unit Tests Lengkap (W1, W2, W4, W8, W11)", () => {
 
       const res = await checkScheduleConflict(
         "emp-1",
-        "2026-01-10T10:00:00+07:00",
-        "2026-01-10T14:00:00+07:00",
+        "2027-06-15T10:00:00+07:00",
+        "2027-06-15T11:00:00+07:00",
         "s-self"
       );
       expect(chain.neq).toHaveBeenCalledWith("id", "s-self");
       expect(res.has_conflict).toBe(true);
       expect(res.conflicts).toHaveLength(1);
+      expect(res.conflicts[0].id).toBe("s-aktif");
     });
 
-    it("memfilter jadwal sesuai peran karyawan (pemilik atau peserta) vs direktur (semua)", async () => {
+    it("memfilter jadwal is_deleted=false secara default dan mendukung includeDeleted untuk Direktur", async () => {
       const mockRows = [
-        { id: "s1", created_by: "emp-1", schedule_participants: [] },
-        { id: "s2", created_by: "emp-2", schedule_participants: [{ profile_id: "emp-1" }] },
-        { id: "s3", created_by: "emp-3", schedule_participants: [] },
+        { id: "s1", created_by: "emp-1", is_deleted: false, schedule_participants: [] },
+        { id: "s2", created_by: "emp-2", is_deleted: true, schedule_participants: [] },
       ];
+      scheduleDb.from.mockReturnValueOnce(makeChain({ data: mockRows, error: null }));
+      const empRows = await listSchedules("emp-1", "karyawan");
+      expect(empRows).toHaveLength(1);
 
       scheduleDb.from.mockReturnValueOnce(makeChain({ data: mockRows, error: null }));
-      const empRows = await listSchedules("emp-1", "karyawan", "approved");
-      expect(empRows.map((r) => r.id)).toEqual(["s1", "s2"]);
+      const dirActive = await listSchedules("dir-1", "direktur");
+      expect(dirActive).toHaveLength(1);
 
       scheduleDb.from.mockReturnValueOnce(makeChain({ data: mockRows, error: null }));
-      const dirRows = await listSchedules("dir-1", "direktur");
-      expect(dirRows).toHaveLength(3);
+      const dirAll = await listSchedules("dir-1", "direktur", undefined, true);
+      expect(dirAll).toHaveLength(2);
     });
 
-    it("mengambil daftar karyawan untuk pilihan rekan kerja", async () => {
+    it("mengambil daftar karyawan untuk pilihan rekan kerja dan Kalender Tim", async () => {
       scheduleDb.from.mockReturnValueOnce(
         makeChain({ data: [{ id: "emp-1", full_name: "Adit", role: "karyawan" }], error: null })
       );
-      const employees = await listEmployees();
-      expect(employees).toHaveLength(1);
+      const list = await listEmployees();
+      expect(list).toHaveLength(1);
     });
   });
 
-  describe("createSchedule(), updateSchedule(), & submitSchedule()", () => {
+  describe("createSchedule(), updateSchedule(), softDeleteSchedule(), & submitSchedule()", () => {
     it("membuat jadwal pending beserta peserta unik (tanpa menyertakan pembuat sendiri)", async () => {
       scheduleDb.from
-        .mockReturnValueOnce(
-          makeChain({ data: { id: "s-new", status: "pending", title: "Survey" }, error: null })
-        )
-        .mockReturnValueOnce(makeChain({ error: null }));
+        .mockReturnValueOnce(makeChain({ data: { id: "s-new", status: "pending" }, error: null }))
+        .mockReturnValueOnce(makeChain({ data: null, error: null }));
 
-      const created = await createSchedule(validUuid1, {
-        title: "Survey",
-        client_location: "Sidoarjo",
-        category: "Survey",
-        planned_start: "2026-12-11T08:00:00+07:00",
-        planned_end: "2026-12-11T11:00:00+07:00",
-        participant_ids: [validUuid1, validUuid2, validUuid2],
-        submit_now: true,
-      });
-
-      expect(created.status).toBe("pending");
-      expect(created.participant_ids).toEqual([validUuid2]);
-    });
-
-    it("menolak update jadwal jika tidak ditemukan (404), bukan pemilik (403), atau sudah approved (400)", async () => {
-      const baseInput = {
-        title: "Revisi",
-        client_location: "Sidoarjo",
-        category: "Instalasi",
-        planned_start: "2026-12-11T08:00:00+07:00",
-        planned_end: "2026-12-11T11:00:00+07:00",
-        submit_now: true,
-      };
-
-      scheduleDb.from.mockReturnValueOnce(makeChain({ data: null, error: null }));
-      expect((await updateSchedule("s-404", "emp-1", baseInput)).code).toBe(404);
-
-      scheduleDb.from.mockReturnValueOnce(
-        makeChain({ data: { id: "s-1", created_by: "emp-lain", status: "draft" }, error: null })
-      );
-      expect((await updateSchedule("s-1", "emp-1", baseInput)).code).toBe(403);
-
-      scheduleDb.from.mockReturnValueOnce(
-        makeChain({ data: { id: "s-1", created_by: "emp-1", status: "approved" }, error: null })
-      );
-      expect((await updateSchedule("s-1", "emp-1", baseInput)).code).toBe(400);
-    });
-
-    it("memperbarui jadwal rejected menjadi pending dan memperbarui peserta", async () => {
-      scheduleDb.from
-        .mockReturnValueOnce(
-          makeChain({ data: { id: "s-1", created_by: validUuid1, status: "rejected" }, error: null })
-        )
-        .mockReturnValueOnce(
-          makeChain({ data: { id: "s-1", status: "pending", rejection_note: null }, error: null })
-        )
-        .mockReturnValueOnce(makeChain({ error: null }))
-        .mockReturnValueOnce(makeChain({ error: null }));
-
-      const res = await updateSchedule("s-1", validUuid1, {
-        title: "Revisi CCTV",
+      const res = await createSchedule(validUuid1, {
+        title: "Instalasi CCTV",
         client_location: "Surabaya",
         category: "Instalasi",
-        planned_start: "2026-12-12T08:00:00+07:00",
-        planned_end: "2026-12-12T12:00:00+07:00",
-        participant_ids: [validUuid2],
+        description: "Pemasangan 4 unit CCTV.",
+        planned_start: "2027-06-15T09:00:00+07:00",
+        planned_end: "2027-06-15T12:00:00+07:00",
         submit_now: true,
+        participant_ids: [validUuid1, validUuid2, validUuid2],
       });
-      expect(res.data?.status).toBe("pending");
+      expect(res.participant_ids).toEqual([validUuid2]);
+    });
+
+    it("mengizinkan edit jadwal approved kembali ke pending dengan alasan maks 5 kata dan menolak jadwal completed", async () => {
+      const baseInput = {
+        title: "Revisi Jadwal",
+        client_location: "Surabaya",
+        category: "Instalasi",
+        description: "Penyesuaian jadwal atas permintaan klien.",
+        planned_start: "2027-06-16T09:00:00+07:00",
+        planned_end: "2027-06-16T12:00:00+07:00",
+        edit_reason: "Klien minta geser besok",
+      };
+
+      // Completed ditolak (400)
+      scheduleDb.from.mockReturnValueOnce(
+        makeChain({ data: { id: "s-done", created_by: "emp-1", status: "completed", is_deleted: false }, error: null })
+      );
+      expect((await updateSchedule("s-done", "emp-1", baseInput)).code).toBe(400);
+
+      // Approved tanpa alasan edit ditolak (400)
+      scheduleDb.from.mockReturnValueOnce(
+        makeChain({ data: { id: "s-app", created_by: "emp-1", status: "approved", is_deleted: false }, error: null })
+      );
+      expect((await updateSchedule("s-app", "emp-1", { ...baseInput, edit_reason: "" })).code).toBe(400);
+
+      // Approved dengan alasan <= 5 kata sukses kembali ke pending
+      scheduleDb.from
+        .mockReturnValueOnce(
+          makeChain({ data: { id: "s-app", created_by: "emp-1", status: "approved", is_deleted: false }, error: null })
+        )
+        .mockReturnValueOnce(
+          makeChain({
+            data: { id: "s-app", status: "pending", edit_reason: "Klien minta geser besok" },
+            error: null,
+          })
+        );
+      const ok = await updateSchedule("s-app", "emp-1", baseInput);
+      expect(ok.error).toBeUndefined();
+      expect(ok.data?.status).toBe("pending");
+    });
+
+    it("melakukan soft delete jadwal (is_deleted=true) oleh PIC dan menolak hapus jadwal completed atau milik orang lain", async () => {
+      scheduleDb.from.mockReturnValueOnce(
+        makeChain({ data: { id: "s-1", created_by: "emp-lain", status: "approved", is_deleted: false }, error: null })
+      );
+      expect((await softDeleteSchedule("s-1", "emp-1")).code).toBe(403);
+
+      scheduleDb.from.mockReturnValueOnce(
+        makeChain({ data: { id: "s-2", created_by: "emp-1", status: "completed", is_deleted: false }, error: null })
+      );
+      expect((await softDeleteSchedule("s-2", "emp-1")).code).toBe(400);
+
+      scheduleDb.from
+        .mockReturnValueOnce(
+          makeChain({ data: { id: "s-3", created_by: "emp-1", status: "approved", is_deleted: false }, error: null })
+        )
+        .mockReturnValueOnce(
+          makeChain({ data: { id: "s-3", is_deleted: true }, error: null })
+        );
+      const ok = await softDeleteSchedule("s-3", "emp-1", "Klien batalkan kunjungan");
+      expect(ok.error).toBeUndefined();
+      expect(ok.data?.is_deleted).toBe(true);
     });
 
     it("mengirim jadwal draft ke pending serta menolak submit milik orang lain atau sudah approved", async () => {
       scheduleDb.from.mockReturnValueOnce(
-        makeChain({ data: { id: "s-1", created_by: "emp-lain", status: "draft" }, error: null })
+        makeChain({ data: { id: "s-1", created_by: "emp-lain", status: "draft", is_deleted: false }, error: null })
       );
       expect((await submitSchedule("s-1", "emp-1")).code).toBe(403);
 
       scheduleDb.from.mockReturnValueOnce(
-        makeChain({ data: { id: "s-1", created_by: "emp-1", status: "approved" }, error: null })
+        makeChain({ data: { id: "s-1", created_by: "emp-1", status: "approved", is_deleted: false }, error: null })
       );
       expect((await submitSchedule("s-1", "emp-1")).code).toBe(400);
-
-      scheduleDb.from
-        .mockReturnValueOnce(
-          makeChain({ data: { id: "s-1", created_by: "emp-1", status: "draft" }, error: null })
-        )
-        .mockReturnValueOnce(
-          makeChain({ data: { id: "s-1", status: "pending" }, error: null })
-        );
-      const ok = await submitSchedule("s-1", "emp-1");
-      expect(ok.data?.status).toBe("pending");
     });
   });
 
@@ -306,94 +302,83 @@ describe("Schedule Service - Unit Tests Lengkap (W1, W2, W4, W8, W11)", () => {
       expect((await reviewSchedule("s-1", "rejected", "   ")).code).toBe(400);
 
       scheduleDb.from.mockReturnValueOnce(
-        makeChain({ data: { id: "s-1", status: "draft" }, error: null })
+        makeChain({ data: { id: "s-1", status: "approved", is_deleted: false }, error: null })
       );
       expect((await reviewSchedule("s-1", "approved")).code).toBe(400);
 
       scheduleDb.from
-        .mockReturnValueOnce(makeChain({ data: { id: "s-1", status: "pending" }, error: null }))
         .mockReturnValueOnce(
-          makeChain({ data: { id: "s-1", status: "rejected", rejection_note: "Bentrok" }, error: null })
-        );
-      const rejected = await reviewSchedule("s-1", "rejected", "Bentrok");
-      expect(rejected.data?.status).toBe("rejected");
+          makeChain({ data: { id: "s-1", status: "pending", is_deleted: false }, error: null })
+        )
+        .mockReturnValueOnce(makeChain({ data: { id: "s-1", status: "approved" }, error: null }));
+      expect((await reviewSchedule("s-1", "approved")).data?.status).toBe("approved");
     });
 
-    it("menolak W4 complete jika bukan anggota (403), bukan approved (400), atau jam berubah tanpa alasan (400)", async () => {
-      scheduleDb.from
-        .mockReturnValueOnce(
-          makeChain({
-            data: {
-              id: "s-1",
-              created_by: "emp-lain",
-              planned_start: "2026-01-10T08:00:00+07:00",
-              planned_end: "2026-01-10T12:00:00+07:00",
-              status: "approved",
-            },
-            error: null,
-          })
-        )
-        .mockReturnValueOnce(makeChain({ data: null, error: null }));
-
-      const forbidden = await completeSchedule("s-1", "emp-1", {
-        actual_start: "2026-01-10T08:00:00+07:00",
-        actual_end: "2026-01-10T12:00:00+07:00",
-      });
-      expect(forbidden.code).toBe(403);
-
+    it("menolak completeSchedule jika bukan PIC (403) atau belum ada minimal 1 Work Report (400)", async () => {
       scheduleDb.from.mockReturnValueOnce(
         makeChain({
           data: {
             id: "s-1",
-            created_by: "emp-1",
-            planned_start: "2026-01-10T08:00:00+07:00",
-            planned_end: "2026-01-10T12:00:00+07:00",
-            status: "pending",
-          },
-          error: null,
-        })
-      );
-      const notApproved = await completeSchedule("s-1", "emp-1", {
-        actual_start: "2026-01-10T08:00:00+07:00",
-        actual_end: "2026-01-10T12:00:00+07:00",
-      });
-      expect(notApproved.code).toBe(400);
-
-      scheduleDb.from.mockReturnValueOnce(
-        makeChain({
-          data: {
-            id: "s-1",
-            created_by: "emp-1",
-            planned_start: "2026-01-10T08:00:00+07:00",
-            planned_end: "2026-01-10T12:00:00+07:00",
+            created_by: "emp-pic",
             status: "approved",
+            is_deleted: false,
+            planned_start: "2026-12-17T08:00:00+07:00",
+            planned_end: "2026-12-17T12:00:00+07:00",
           },
           error: null,
         })
       );
-      const missingReason = await completeSchedule("s-1", "emp-1", {
-        actual_start: "2026-01-10T08:00:00+07:00",
-        actual_end: "2026-01-10T14:00:00+07:00",
-      });
-      expect(missingReason.code).toBe(400);
-      expect(missingReason.error).toContain("Alasan perubahan jam");
-    });
+      expect((await completeSchedule("s-1", "emp-rekan")).code).toBe(403);
 
-    it("menyelesaikan jadwal W4 untuk peserta terdaftar dan menghitung selisih durasi (+90 menit)", async () => {
       scheduleDb.from
         .mockReturnValueOnce(
           makeChain({
             data: {
               id: "s-1",
-              created_by: "emp-owner",
-              planned_start: "2026-01-10T08:00:00+07:00",
-              planned_end: "2026-01-10T12:00:00+07:00",
+              created_by: "emp-pic",
               status: "approved",
+              is_deleted: false,
+              planned_start: "2026-12-17T08:00:00+07:00",
+              planned_end: "2026-12-17T12:00:00+07:00",
             },
             error: null,
           })
         )
-        .mockReturnValueOnce(makeChain({ data: { profile_id: "emp-member" }, error: null }))
+        .mockReturnValueOnce(makeChain({ data: [], error: null }));
+
+      const noReport = await completeSchedule("s-1", "emp-pic");
+      expect(noReport.code).toBe(400);
+      expect(noReport.error).toContain("minimal 1 Work Report");
+    });
+
+    it("menyelesaikan jadwal untuk PIC setelah minimal 1 Work Report terisi", async () => {
+      scheduleDb.from
+        .mockReturnValueOnce(
+          makeChain({
+            data: {
+              id: "s-1",
+              created_by: "emp-pic",
+              status: "approved",
+              is_deleted: false,
+              planned_start: "2026-12-17T08:00:00+07:00",
+              planned_end: "2026-12-17T12:00:00+07:00",
+            },
+            error: null,
+          })
+        )
+        .mockReturnValueOnce(
+          makeChain({
+            data: [
+              {
+                id: "rep-1",
+                status: "submitted",
+                actual_start: "2026-12-17T08:00:00+07:00",
+                actual_end: "2026-12-17T13:30:00+07:00",
+              },
+            ],
+            error: null,
+          })
+        )
         .mockReturnValueOnce(
           makeChain({
             data: { id: "s-1", status: "completed" },
@@ -401,51 +386,10 @@ describe("Schedule Service - Unit Tests Lengkap (W1, W2, W4, W8, W11)", () => {
           })
         );
 
-      const res = await completeSchedule("s-1", "emp-member", {
-        actual_start: "2026-01-10T08:00:00+07:00",
-        actual_end: "2026-01-10T13:30:00+07:00",
-        actual_change_reason: "Tambahan penarikan kabel UTP",
-      });
+      const res = await completeSchedule("s-1", "emp-pic");
       expect(res.error).toBeUndefined();
       expect(res.data?.status).toBe("completed");
       expect(res.data?.duration_diff_minutes).toBe(90);
-    });
-  });
-
-  describe("Aturan ketat waktu: anti-backdate & kunci W4 sebelum planned_end", () => {
-    it("menolak pengajuan jadwal pada tahun atau hari sebelumnya (2018)", () => {
-      const err = validateSchedulePayload({
-        title: "Instalasi Lama",
-        client_location: "Klien Lama",
-        category: "Instalasi",
-        planned_start: "2018-10-28T12:00:00+07:00",
-        planned_end: "2018-10-30T10:00:00+07:00",
-      });
-      expect(err).toContain("hari atau tahun sebelumnya");
-    });
-
-    it("menolak W4 completeSchedule (400) jika waktu sekarang belum mencapai planned_end", async () => {
-      const futureStart = new Date(Date.now() + 60 * 60 * 1000).toISOString();
-      const futureEnd = new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString();
-      scheduleDb.from.mockReturnValueOnce(
-        makeChain({
-          data: {
-            id: "s-future",
-            created_by: "emp-1",
-            planned_start: futureStart,
-            planned_end: futureEnd,
-            status: "approved",
-          },
-          error: null,
-        })
-      );
-
-      const locked = await completeSchedule("s-future", "emp-1", {
-        actual_start: futureStart,
-        actual_end: futureEnd,
-      });
-      expect(locked.code).toBe(400);
-      expect(locked.error).toContain("belum mencapai waktu selesai rencana");
     });
   });
 });

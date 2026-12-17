@@ -38,7 +38,7 @@ router.get("/", authenticateToken, async (req: AuthRequest, res) => {
  * @openapi
  * /api/reports:
  *   post:
- *     summary: Simpan draft atau kirim final Work Report setelah jadwal selesai (wajib min. 1 foto saat kirim final)
+ *     summary: Tambah log progres Work Report (khusus PIC setelah jadwal disetujui, mendukung input berkali-kali/harian)
  *     tags: [Work Reports]
  *     security:
  *       - bearerAuth: []
@@ -66,6 +66,10 @@ router.get("/", authenticateToken, async (req: AuthRequest, res) => {
  *                 items:
  *                   type: string
  *               document_path:
+ *                 type: string
+ *               actual_start:
+ *                 type: string
+ *               actual_end:
  *                 type: string
  *               submit_now:
  *                 type: boolean

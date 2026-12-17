@@ -33,6 +33,12 @@ export interface WorkSchedule {
   actual_start: string | null;
   actual_end: string | null;
   actual_change_reason: string | null;
+  is_deleted?: boolean;
+  deleted_at?: string | null;
+  delete_reason?: string | null;
+  edit_reason?: string | null;
+  edited_at?: string | null;
+  work_reports_count?: number;
   created_at: string;
   updated_at: string;
   participant_ids?: string[];
@@ -47,11 +53,12 @@ export interface CreateScheduleInput {
   description?: string;
   submit_now?: boolean;
   participant_ids?: string[];
+  edit_reason?: string;
 }
 
 export interface CompleteScheduleInput {
-  actual_start: string;
-  actual_end: string;
+  actual_start?: string;
+  actual_end?: string;
   actual_change_reason?: string;
 }
 
@@ -63,6 +70,8 @@ export interface CreateReportInput {
   issues_found?: string;
   photo_paths?: string[];
   document_path?: string | null;
+  actual_start?: string;
+  actual_end?: string;
   submit_now?: boolean;
 }
 
@@ -86,6 +95,7 @@ export interface ReviewClaimInput {
   approved_item_ids?: string[];
   director_note?: string;
   rejection_note?: string;
+  apply_to_group?: boolean;
 }
 
 export interface ConfirmTransferInput {

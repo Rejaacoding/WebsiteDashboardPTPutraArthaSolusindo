@@ -44,6 +44,12 @@ export interface WorkScheduleItem {
   actual_start?: string | null;
   actual_end?: string | null;
   actual_change_reason?: string | null;
+  is_deleted?: boolean;
+  deleted_at?: string | null;
+  delete_reason?: string | null;
+  edit_reason?: string | null;
+  edited_at?: string | null;
+  work_reports_count?: number;
   participant_ids?: string[];
   participants?: Array<{
     id: string;
@@ -51,12 +57,12 @@ export interface WorkScheduleItem {
     jabatan: string | null;
     role?: UserRole;
     avatar_url?: string | null;
-  availability_status?: AvailabilityStatus | null;
-  status_start_time?: string | null;
-  status_end_time?: string | null;
-  status_days?: number | null;
-  status_note?: string | null;
-  status_updated_at?: string | null;
+    availability_status?: AvailabilityStatus | null;
+    status_start_time?: string | null;
+    status_end_time?: string | null;
+    status_days?: number | null;
+    status_note?: string | null;
+    status_updated_at?: string | null;
   }>;
   creator?: {
     id: string;
@@ -64,12 +70,12 @@ export interface WorkScheduleItem {
     jabatan: string | null;
     role?: UserRole;
     avatar_url?: string | null;
-  availability_status?: AvailabilityStatus | null;
-  status_start_time?: string | null;
-  status_end_time?: string | null;
-  status_days?: number | null;
-  status_note?: string | null;
-  status_updated_at?: string | null;
+    availability_status?: AvailabilityStatus | null;
+    status_start_time?: string | null;
+    status_end_time?: string | null;
+    status_days?: number | null;
+    status_note?: string | null;
+    status_updated_at?: string | null;
   };
 }
 
@@ -85,6 +91,7 @@ export interface WorkReportItem {
   document_path?: string | null;
   actual_start: string;
   actual_end: string;
+  duration_minutes?: number | null;
   actual_change_reason: string | null;
   status: ReportStatus;
   auto_invalidated_at?: string | null;
@@ -94,6 +101,7 @@ export interface WorkReportItem {
   created_at: string;
   schedule?: {
     id: string;
+    created_by?: string;
     title: string;
     client_location: string;
     category: string;
@@ -101,6 +109,11 @@ export interface WorkReportItem {
     planned_end: string;
     actual_start?: string | null;
     actual_end?: string | null;
+    edit_reason?: string | null;
+    edited_at?: string | null;
+    is_deleted?: boolean;
+    deleted_at?: string | null;
+    delete_reason?: string | null;
     status: ScheduleStatus;
   };
   submitter?: {
@@ -153,7 +166,9 @@ export interface BankSnapshot {
 export interface ExpenseClaimItem {
   id: string;
   claim_number: string;
+  claim_group_id?: string | null;
   submitted_by: string;
+  recipient_profile_id?: string | null;
   schedule_id: string | null;
   status: ClaimStatus;
   total_submitted: number;
@@ -183,7 +198,16 @@ export interface ExpenseClaimItem {
     bank_account_number: string | null;
     bank_account_holder: string | null;
   };
+  recipient?: {
+    id: string;
+    full_name: string;
+    jabatan: string | null;
+    bank_name: string | null;
+    bank_account_number: string | null;
+    bank_account_holder: string | null;
+  } | null;
 }
+
 export type LeaveStatus = "pending" | "approved" | "rejected";
 
 export interface LeaveRequestItem {

@@ -117,9 +117,12 @@ export function AjukanKlaimPage() {
   const user = useCurrentUser();
   const navigate = useNavigate();
   const location = useLocation();
-  const revisingClaim = (
-    location.state as { reviseClaim?: ExpenseClaimItem } | null
-  )?.reviseClaim;
+  const navState = location.state as {
+    reviseClaim?: ExpenseClaimItem;
+    prefillScheduleId?: string;
+  } | null;
+  const revisingClaim = navState?.reviseClaim;
+  const prefillScheduleId = navState?.prefillScheduleId;
 
   const [schedules, setSchedules] = useState<WorkScheduleItem[]>([]);
   const [reports, setReports] = useState<WorkReportItem[]>([]);
@@ -127,7 +130,7 @@ export function AjukanKlaimPage() {
   const [contextError, setContextError] = useState<string | null>(null);
 
   const [scheduleId, setScheduleId] = useState(
-    revisingClaim?.schedule_id || ""
+    revisingClaim?.schedule_id || prefillScheduleId || ""
   );
   const [items, setItems] = useState<DraftItem[]>(() => {
     if (revisingClaim?.items?.length) {
@@ -163,8 +166,11 @@ export function AjukanKlaimPage() {
         apiRequest<{ data: WorkScheduleItem[] }>("/api/schedules"),
         apiRequest<{ data: WorkReportItem[] }>("/api/reports"),
       ]);
-      const eligible = (schedRes.data || []).filter((s) =>
-        ["approved", "completed"].includes(s.status)
+      const eligible = (schedRes.data || []).filter(
+        (s) =>
+          s.is_deleted !== true &&
+          ["approved", "completed"].includes(s.status) &&
+          s.created_by === user.id
       );
       setSchedules(eligible);
       setReports(repRes.data || []);
@@ -224,18 +230,15 @@ export function AjukanKlaimPage() {
   }, [reports, scheduleId]);
 
   const isClaimLockedByReport = Boolean(
-    selectedSchedule && selectedScheduleReport?.status !== "reviewed"
+    selectedSchedule && selectedSchedule.status !== "completed"
   );
 
   const claimLockReason = useMemo(() => {
     if (!selectedSchedule || !isClaimLockedByReport) return "";
     if (!selectedScheduleReport || selectedScheduleReport.status === "draft") {
-      return `Pekerjaan "${selectedSchedule.title}" belum memiliki Work Report yang dikirim. Selesaikan pekerjaan dan kirim Work Report terlebih dahulu, lalu tunggu ACC Direktur sebelum mengajukan klaim biaya.`;
+      return `Pekerjaan "${selectedSchedule.title}" belum ditandai selesai. Isi minimal 1 Work Report lalu klik "Tandai Pekerjaan Selesai" sebelum mengajukan klaim biaya.`;
     }
-    if (selectedScheduleReport.status === "submitted") {
-      return `Work Report untuk "${selectedSchedule.title}" sudah dikirim tetapi belum di-ACC (ditinjau) oleh Direktur. Pengajuan klaim akan terbuka otomatis setelah Direktur menyetujui Work Report tersebut.`;
-    }
-    return `Work Report untuk "${selectedSchedule.title}" berstatus Tidak Valid (melewati batas 2 jam). Hubungi Direktur terlebih dahulu untuk meninjau laporan sebelum mengajukan klaim.`;
+    return `Pekerjaan "${selectedSchedule.title}" sudah memiliki Work Report namun belum ditandai selesai. Klik "Tandai Pekerjaan Selesai" di halaman Work Report terlebih dahulu.`;
   }, [selectedSchedule, selectedScheduleReport, isClaimLockedByReport]);
 
   const [claimLockModalOpen, setClaimLockModalOpen] = useState(false);
@@ -544,8 +547,8 @@ export function AjukanKlaimPage() {
                   const nextId = e.target.value;
                   setScheduleId(nextId);
                   if (nextId) {
-                    const rep = reports.find((r) => r.schedule_id === nextId);
-                    if (!rep || rep.status !== "reviewed") {
+                    const sched = schedules.find((s) => s.id === nextId);
+                    if (sched && sched.status !== "completed") {
                       setClaimLockModalOpen(true);
                     }
                   }
@@ -938,25 +941,21 @@ export function AjukanKlaimPage() {
 
               <div className="mt-2.5">
                 {selectedSchedule ? (
-                  selectedScheduleReport?.status === "reviewed" ? (
+                  selectedSchedule.status === "completed" ? (
                     <StatusPill tone="success">
                       <CheckCircle2
                         className="h-3.5 w-3.5"
                         aria-hidden="true"
                       />
-                      <span>Work report di-ACC Direktur</span>
+                      <span>Pekerjaan selesai · Siap klaim</span>
                     </StatusPill>
-                  ) : selectedScheduleReport?.status === "submitted" ? (
+                  ) : selectedScheduleReport ? (
                     <StatusPill tone="warning">
-                      Menunggu ACC Work Report
-                    </StatusPill>
-                  ) : selectedScheduleReport?.status === "invalid" ? (
-                    <StatusPill tone="danger">
-                      Work report tidak valid
+                      Work Report ada · Belum ditandai selesai
                     </StatusPill>
                   ) : (
                     <StatusPill tone="warning">
-                      Belum ada work report
+                      Belum ada Work Report
                     </StatusPill>
                   )
                 ) : (

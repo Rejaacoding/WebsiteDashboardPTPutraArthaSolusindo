@@ -148,10 +148,10 @@ async function isScheduleTeamMember(scheduleId: string, userId: string): Promise
 }
 
 async function isClaimParticipant(
-  claim: { id: string; submitted_by?: string | null; schedule_id?: string | null },
+  claim: { id: string; submitted_by?: string | null; recipient_profile_id?: string | null; schedule_id?: string | null },
   userId: string
 ): Promise<boolean> {
-  if (claim.submitted_by === userId) return true;
+  if (claim.submitted_by === userId || claim.recipient_profile_id === userId) return true;
   if (claim.schedule_id && (await isScheduleTeamMember(claim.schedule_id, userId))) {
     return true;
   }
@@ -241,7 +241,7 @@ async function canEmployeeAccessReceiptOrReport(
 
   const { data: claim } = await supabase
     .from("claims")
-    .select("id, submitted_by, schedule_id")
+    .select("id, submitted_by, recipient_profile_id, schedule_id")
     .eq("id", claimItem.claim_id)
     .maybeSingle();
 
@@ -271,7 +271,7 @@ export async function getAuthorizedSignedUrl(
     } else if (bucket === "transfer-proofs") {
       const { data: claim } = await supabase
         .from("claims")
-        .select("id, submitted_by, schedule_id")
+        .select("id, submitted_by, recipient_profile_id, schedule_id")
         .eq("transfer_proof_path", objectPath)
         .limit(1)
         .maybeSingle();

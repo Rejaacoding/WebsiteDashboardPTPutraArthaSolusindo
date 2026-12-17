@@ -105,6 +105,7 @@ router.post(
       res.status(201).json({
         message: "Pengajuan klaim biaya berhasil dikirim ke Direktur.",
         data: result.data,
+        updated_claims: "updated_claims" in result ? result.updated_claims : undefined,
       });
     } catch (err) {
       res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
@@ -216,6 +217,7 @@ router.patch(
             ? "Klaim disetujui sesuai item tercentang."
             : "Klaim ditolak dan dikembalikan untuk revisi.",
         data: result.data,
+        updated_claims: "updated_claims" in result ? result.updated_claims : undefined,
       });
     } catch (err) {
       res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
@@ -274,6 +276,7 @@ router.patch(
       res.json({
         message: "Transfer berhasil dikonfirmasi. Status klaim kini claimed (final).",
         data: result.data,
+        updated_claims: "updated_claims" in result ? result.updated_claims : undefined,
       });
     } catch (err) {
       res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });

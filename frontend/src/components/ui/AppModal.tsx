@@ -39,8 +39,16 @@ export function AppModal({
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
-    const previousOverflow = document.body.style.overflow;
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousHtmlOverflow = document.documentElement.style.overflow;
+    const mainEl = document.querySelector("main");
+    const previousMainOverflow = mainEl instanceof HTMLElement ? mainEl.style.overflow : "";
+
     document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
+    if (mainEl instanceof HTMLElement) {
+      mainEl.style.overflow = "hidden";
+    }
 
     const focusTimer = window.requestAnimationFrame(() => {
       const dialog = dialogRef.current;
@@ -93,7 +101,11 @@ export function AppModal({
 
     return () => {
       window.cancelAnimationFrame(focusTimer);
-      document.body.style.overflow = previousOverflow;
+      document.body.style.overflow = previousBodyOverflow;
+      document.documentElement.style.overflow = previousHtmlOverflow;
+      if (mainEl instanceof HTMLElement) {
+        mainEl.style.overflow = previousMainOverflow;
+      }
       window.removeEventListener("keydown", handleKeyDown);
       if (previousFocusRef.current && previousFocusRef.current.isConnected) {
         previousFocusRef.current.focus();
@@ -105,7 +117,7 @@ export function AppModal({
 
   return createPortal((
     <div
-      className="!m-0 fixed inset-0 z-[100] flex items-center justify-center bg-[rgba(10,5,0,0.6)] p-4"
+      className="!m-0 fixed inset-0 z-[100] flex items-center justify-center overscroll-contain bg-[rgba(10,5,0,0.6)] p-4"
       onClick={onClose}
     >
       <div
@@ -142,7 +154,7 @@ export function AppModal({
           </button>
         </div>
 
-        <div className="max-h-[calc(100vh-8.5rem)] overflow-y-auto px-[18px] py-4">
+        <div className="max-h-[calc(100vh-8.5rem)] overflow-y-auto overscroll-contain px-[18px] py-4">
           {children}
         </div>
       </div>

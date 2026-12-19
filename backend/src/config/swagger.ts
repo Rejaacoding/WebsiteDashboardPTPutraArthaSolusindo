@@ -11,7 +11,7 @@ const options: swaggerJsdoc.Options = {
     },
     servers: [
       {
-        url: "https://pas-dashboard-backend.vercel.app",
+        url: "https://backendkantorptpas.vercel.app",
         description: "Production Server (Vercel)",
       },
       {

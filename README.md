@@ -13,8 +13,8 @@ Aplikasi dashboard manajemen operasional internal berbasis web untuk **PT Putra 
 ## Alamat Akses dan Dokumentasi Layanan
 
 - **Frontend Produksi:** https://kantorptpas.vercel.app
-- **Backend API Produksi (Region `sin1` Singapura):** https://pas-dashboard-backend.vercel.app
-- **Dokumentasi Swagger Interaktif:** https://pas-dashboard-backend.vercel.app/api-docs
+- **Backend API Produksi (Region `sin1` Singapura):** https://backendkantorptpas.vercel.app
+- **Dokumentasi Swagger Interaktif:** https://backendkantorptpas.vercel.app/api-docs
 - **Spesifikasi Impor Postman:** `docs/postman/openapi-spec.json`
 
 ## Stack Teknologi dan Struktur Repositori

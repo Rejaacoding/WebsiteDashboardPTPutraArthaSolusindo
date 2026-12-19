@@ -28,7 +28,7 @@ dns.lookup = (hostname, options, callback) => {
   return origLookup(hostname, options, callback);
 };
 
-const API_BASE = (process.env.E2E_API_BASE || "https://pas-dashboard-backend.vercel.app").replace(/\/+$/, "");
+const API_BASE = (process.env.E2E_API_BASE || "https://backendkantorptpas.vercel.app").replace(/\/+$/, "");
 const WEB_BASE = (process.env.E2E_WEB_BASE || "https://kantorptpas.vercel.app").replace(/\/+$/, "");
 const IS_LOCAL = API_BASE.includes("localhost") || API_BASE.includes("127.0.0.1");
 
@@ -71,7 +71,7 @@ function assert(cond, msg) {
   try {
     // 1. Health & Security Headers
     const healthRes = await api("/api/health");
-    assert(healthRes.status === 200 && healthRes.data.status === "ok", "Health check backend gagal");
+    assert(healthRes.status === 200 && healthRes.data.status === "ok", `Health check backend gagal (${healthRes.status}): ${JSON.stringify(healthRes.data)}`);
     assert(healthRes.headers.get("x-content-type-options") === "nosniff", "Header X-Content-Type-Options tidak nosniff");
     assert(healthRes.headers.get("x-frame-options") === "DENY", "Header X-Frame-Options tidak DENY");
     assert(!healthRes.headers.get("x-powered-by"), "Header X-Powered-By masih terekspos");
@@ -450,5 +450,5 @@ function assert(cond, msg) {
   }
 })().catch((err) => {
   console.error(err);
-  process.exit(1);
+  process.exitCode = 1;
 });

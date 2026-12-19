@@ -1,0 +1,154 @@
+{
+  "info": {
+    "name": "PT Putra Artha Solusindo - Operational API (v1.2.2)",
+    "description": "Koleksi pengujian API non-cuti sesuai alur operasional (Kalender, Edit/Soft Delete, Work Report PIC, Split Klaim, & Direktur). Set variabel password di tab Variables sebelum menjalankan Login.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "https://backendkantorptpas.vercel.app" },
+    { "key": "picEmail", "value": "adit@pas.local" },
+    { "key": "dirEmail", "value": "hanif@pas.local" },
+    { "key": "password", "value": "" },
+    { "key": "picToken", "value": "" },
+    { "key": "dirToken", "value": "" },
+    { "key": "scheduleId", "value": "" },
+    { "key": "claimId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Health & Auth",
+      "item": [
+        {
+          "name": "Health Check & Security Headers",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Database connected', () => pm.expect(pm.response.json().database).to.eql('connected'));",
+                  "pm.test('No X-Powered-By', () => pm.expect(pm.response.headers.has('X-Powered-By')).to.be.false);"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/health" }
+        },
+        {
+          "name": "Login PIC (Auto-save picToken)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Login PIC 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.token) pm.collectionVariables.set('picToken', body.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{picEmail}}\",\"password\":\"{{password}}\"}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Login Direktur (Auto-save dirToken)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Login Direktur 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.token) pm.collectionVariables.set('dirToken', body.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"{{dirEmail}}\",\"password\":\"{{password}}\"}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Jadwal Kerja & Kalender",
+      "item": [
+        {
+          "name": "Daftar Anggota Tim (Direktur)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{dirToken}}" }],
+            "url": "{{baseUrl}}/api/schedules/employees"
+          }
+        },
+        {
+          "name": "Kalender Aktif (PIC)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{picToken}}" }],
+            "url": "{{baseUrl}}/api/schedules"
+          }
+        },
+        {
+          "name": "Laporan Tim Termasuk Soft Deleted (Direktur)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{dirToken}}" }],
+            "url": "{{baseUrl}}/api/schedules?include_deleted=true"
+          }
+        },
+        {
+          "name": "Approve Jadwal (Direktur)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{dirToken}}" }],
+            "url": "{{baseUrl}}/api/schedules/{{scheduleId}}/approve"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Work Report & Klaim",
+      "item": [
+        {
+          "name": "Daftar Work Report (Direktur View-Only)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{dirToken}}" }],
+            "url": "{{baseUrl}}/api/reports"
+          }
+        },
+        {
+          "name": "Daftar Klaim Saya (Privat PIC)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{picToken}}" }],
+            "url": "{{baseUrl}}/api/claims"
+          }
+        },
+        {
+          "name": "Daftar Semua Klaim Tim (Direktur)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{dirToken}}" }],
+            "url": "{{baseUrl}}/api/claims"
+          }
+        }
+      ]
+    }
+  ]
+}

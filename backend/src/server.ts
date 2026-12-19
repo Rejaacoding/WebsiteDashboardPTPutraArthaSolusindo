@@ -1,6 +1,8 @@
+import crypto from "node:crypto";
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
+import pino from "pino";
 import { swaggerSpec } from "./config/swagger";
 import { supabase } from "./config/supabase";
 import authRoutes from "./routes/auth.routes";
@@ -13,6 +15,19 @@ import storageRoutes from "./routes/storage.routes";
 
 dotenv.config();
 
+const logger = pino({
+  level: process.env.VITEST ? "silent" : process.env.LOG_LEVEL || "info",
+  redact: {
+    paths: [
+      "req.headers.authorization",
+      "req.headers.cookie",
+      "*.password",
+      "*.token",
+    ],
+    censor: "[REDACTED]",
+  },
+});
+
 const app = express();
 const PORT = process.env.PORT || 5000;
 
@@ -23,11 +38,13 @@ app.use((_req, res, next) => {
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
   next();
 });
 
 const defaultOrigins = [
-  "https://kantorptpas.vercel.app", "https://dashboard-ptpas.vercel.app",
+  "https://kantorptpas.vercel.app",
+  "https://dashboard-ptpas.vercel.app",
   "http://localhost:5173",
 ];
 
@@ -56,6 +73,7 @@ const corsOptions: cors.CorsOptions = {
 app.use(cors(corsOptions));
 app.use(express.json({ limit: "1mb" }));
 
+// shortcut: in-memory login limiter resets on serverless cold start; move to Redis/Upstash if opened beyond internal office
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
 
 app.use("/api/auth/login", (req, res, next) => {
@@ -66,6 +84,13 @@ app.use("/api/auth/login", (req, res, next) => {
     "unknown";
   const now = Date.now();
   const windowMs = 15 * 60 * 1000;
+
+  if (loginAttempts.size > 1000) {
+    for (const [key, entry] of loginAttempts.entries()) {
+      if (now > entry.resetAt) loginAttempts.delete(key);
+    }
+  }
+
   const record = loginAttempts.get(ip);
 
   if (!record || now > record.resetAt) {
@@ -74,6 +99,7 @@ app.use("/api/auth/login", (req, res, next) => {
   }
 
   if (record.count >= 15) {
+    logger.warn({ event: "auth_rate_limited", ip }, "Percobaan login melewati batas");
     res.status(429).json({
       message: "Terlalu banyak percobaan login. Silakan coba kembali dalam 15 menit.",
     });
@@ -86,11 +112,27 @@ app.use("/api/auth/login", (req, res, next) => {
 
 app.use((req, res, next) => {
   const start = Date.now();
+  const requestId =
+    (req.headers["x-request-id"] as string)?.trim() || crypto.randomUUID();
+  res.setHeader("X-Request-Id", requestId);
+
   res.on("finish", () => {
-    const duration = Date.now() - start;
-    console.log(
-      `[${new Date().toISOString()}] ${req.method} ${req.originalUrl} -> ${res.statusCode} (${duration}ms)`
-    );
+    const durationMs = Date.now() - start;
+    const entry = {
+      request_id: requestId,
+      method: req.method,
+      path: req.originalUrl,
+      status: res.statusCode,
+      duration_ms: durationMs,
+    };
+
+    if (res.statusCode >= 500) {
+      logger.error(entry, "http_request_error");
+    } else if (res.statusCode >= 400) {
+      logger.warn(entry, "http_request_warn");
+    } else {
+      logger.info(entry, "http_request");
+    }
   });
   next();
 });
@@ -145,6 +187,7 @@ app.get("/api/health", async (_req, res) => {
   const { error } = await supabase.from("profiles").select("id").limit(1);
 
   if (error) {
+    logger.error({ event: "health_db_disconnected", error: error.message }, "Database tidak terhubung");
     res.status(503).json({
       status: "degraded",
       database: "disconnected",
@@ -172,10 +215,7 @@ app.use("/api/storage", storageRoutes);
 
 if (process.env.VERCEL !== "1") {
   app.listen(PORT, () => {
-    console.log(`Backend berjalan di http://localhost:${PORT}`);
-    if (swaggerEnabled) {
-      console.log(`Dokumentasi Swagger tersedia di http://localhost:${PORT}/api-docs`);
-    }
+    logger.info({ port: PORT, swagger_enabled: swaggerEnabled }, "Backend berjalan");
   });
 }
 

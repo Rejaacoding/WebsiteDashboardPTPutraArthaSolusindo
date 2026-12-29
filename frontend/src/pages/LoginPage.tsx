@@ -29,7 +29,8 @@ const FLOATING_LOGOS: ReadonlyArray<{
 
 function readRememberedEmail(): string | null {
   try {
-    return localStorage.getItem(REMEMBERED_EMAIL_KEY);
+    const val = localStorage.getItem(REMEMBERED_EMAIL_KEY);
+    return val ? val.trim().toLowerCase() : null;
   } catch {
     return null;
   }
@@ -53,7 +54,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    const trimmedEmail = email.trim();
+    const trimmedEmail = email.trim().toLowerCase();
     if (!trimmedEmail || !password) {
       setErrorMessage("Email dan kata sandi wajib diisi.");
       return;
@@ -98,7 +99,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
       if (!checked) {
         localStorage.removeItem(REMEMBERED_EMAIL_KEY);
       } else if (email.trim()) {
-        localStorage.setItem(REMEMBERED_EMAIL_KEY, email.trim());
+        localStorage.setItem(REMEMBERED_EMAIL_KEY, email.trim().toLowerCase());
       }
     } catch {
       // Abaikan error penyimpanan.

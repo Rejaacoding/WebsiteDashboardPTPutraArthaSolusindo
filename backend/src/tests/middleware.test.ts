@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NextFunction, Request, Response } from "express";
 import { authenticateToken, authorizeRole, type AuthRequest } from "../middlewares/auth.middleware";
-import { clearLoginRateLimitStore, loginRateLimiter } from "../middlewares/rateLimit.middleware";
+import {
+  clearLoginRateLimitStore,
+  loginRateLimiter,
+  recordFailedLoginAttempt,
+} from "../middlewares/rateLimit.middleware";
 
 function createMockRes() {
   const res = {
@@ -94,20 +98,25 @@ describe("Auth & Rate Limit Middleware", () => {
     expect(next).toHaveBeenCalledTimes(1);
   });
 
-  it("memblokir percobaan login ke-16 dari IP yang sama dengan status 429", () => {
-    const req = { headers: { "x-forwarded-for": "10.10.10.5" }, ip: "10.10.10.5" } as unknown as Request;
+  it("memblokir percobaan login gagal ke-11 untuk pasangan IP+email yang sama dengan status 429", () => {
+    const req = {
+      headers: { "x-forwarded-for": "10.10.10.5" },
+      ip: "10.10.10.5",
+      body: { email: "adit@pas.local" },
+    } as unknown as Request;
     const next = vi.fn() as unknown as NextFunction;
 
-    for (let i = 0; i < 15; i += 1) {
+    for (let i = 0; i < 10; i += 1) {
       const res = createMockRes();
       loginRateLimiter(req, res as unknown as Response, next);
       expect(res.statusCode).toBe(200);
+      recordFailedLoginAttempt(req, "adit@pas.local");
     }
 
     const blockedRes = createMockRes();
     loginRateLimiter(req, blockedRes as unknown as Response, next);
     expect(blockedRes.statusCode).toBe(429);
     expect(blockedRes.headers["Retry-After"]).toBeDefined();
-    expect(next).toHaveBeenCalledTimes(15);
+    expect(next).toHaveBeenCalledTimes(10);
   });
 });

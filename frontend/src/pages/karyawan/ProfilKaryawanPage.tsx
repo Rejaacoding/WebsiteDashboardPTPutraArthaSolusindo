@@ -8,7 +8,7 @@ import { AppModal } from "../../components/ui/AppModal";
 import { AvatarCropModal } from "../../components/ui/AvatarCropModal";
 import { PanicAlertModal } from "../../components/ui/PanicAlertModal";
 import { setSyncedAvatar } from "../../lib/avatar";
-import { apiRequest } from "../../lib/api";
+import { apiRequest, saveSession } from "../../lib/api";
 import type { AvailabilityStatus, UserProfile } from "../../types/api";
 
 const BANK_ACCOUNT_REGEX = /^[0-9\s-]{5,30}$/;
@@ -66,6 +66,8 @@ export function ProfilKaryawanPage({
   const [bankAccountHolderDraft, setBankAccountHolderDraft] = useState<
     string | null
   >(null);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
@@ -73,6 +75,9 @@ export function ProfilKaryawanPage({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [accountNumberError, setAccountNumberError] = useState<string | null>(
+    null
+  );
+  const [currentPasswordError, setCurrentPasswordError] = useState<string | null>(
     null
   );
   const [passwordError, setPasswordError] = useState<string | null>(null);
@@ -227,6 +232,7 @@ export function ProfilKaryawanPage({
     setErrorMessage(null);
     setSuccessMessage(null);
     setAccountNumberError(null);
+    setCurrentPasswordError(null);
     setPasswordError(null);
 
     const trimmedBankNumber = bankAccountNumber.trim();
@@ -240,9 +246,17 @@ export function ProfilKaryawanPage({
       hasFieldError = true;
     }
 
-    if (trimmedPassword && trimmedPassword.length < 6) {
-      setPasswordError("Kata sandi baru minimal 6 karakter.");
-      hasFieldError = true;
+    if (trimmedPassword) {
+      if (!currentPassword) {
+        setCurrentPasswordError(
+          "Kata sandi saat ini wajib diisi untuk mengubah kata sandi."
+        );
+        hasFieldError = true;
+      }
+      if (trimmedPassword.length < 8) {
+        setPasswordError("Kata sandi baru minimal 8 karakter.");
+        hasFieldError = true;
+      }
     }
 
     if (hasFieldError) {
@@ -252,19 +266,25 @@ export function ProfilKaryawanPage({
     setSaving(true);
 
     try {
-      const res = await apiRequest<{ message: string; user: UserProfile }>(
-        "/api/auth/profile",
-        {
-          method: "PATCH",
-          body: JSON.stringify({
-            bank_name: bankName.trim(),
-            bank_account_number: trimmedBankNumber,
-            bank_account_holder: bankAccountHolder.trim(),
-            new_password: trimmedPassword || undefined,
-          }),
-        }
-      );
+      const res = await apiRequest<{
+        message: string;
+        token?: string;
+        user: UserProfile;
+      }>("/api/auth/profile", {
+        method: "PATCH",
+        body: JSON.stringify({
+          bank_name: bankName.trim(),
+          bank_account_number: trimmedBankNumber,
+          bank_account_holder: bankAccountHolder.trim(),
+          current_password: trimmedPassword ? currentPassword : undefined,
+          new_password: trimmedPassword || undefined,
+        }),
+      });
+      if (res.token) {
+        saveSession(res.token, res.user);
+      }
       setSuccessMessage(res.message);
+      setCurrentPassword("");
       setNewPassword("");
       setBankNameDraft(null);
       setBankAccountNumberDraft(null);
@@ -751,66 +771,131 @@ export function ProfilKaryawanPage({
           />
         </div>
 
-        <div className="border-t border-line pt-4">
-          <label
-            htmlFor="new-password"
-            className="block text-xs font-bold text-ink"
-          >
-            Kata Sandi Baru (kosongkan jika tidak ingin mengubah)
-          </label>
-          <div className="relative mt-1.5">
-            <input
-              id="new-password"
-              type={showPassword ? "text" : "password"}
-              autoComplete="new-password"
-              value={newPassword}
-              aria-invalid={Boolean(passwordError)}
-              aria-describedby={
-                passwordError ? "new-password-error" : "new-password-hint"
-              }
-              onChange={(e) => {
-                setNewPassword(e.target.value);
-                if (
-                  passwordError &&
-                  (!e.target.value.trim() || e.target.value.trim().length >= 6)
-                ) {
-                  setPasswordError(null);
+        <div className="space-y-4 border-t border-line pt-4">
+          <div>
+            <label
+              htmlFor="current-password"
+              className="block text-xs font-bold text-ink"
+            >
+              Kata Sandi Saat Ini (wajib diisi jika mengganti kata sandi)
+            </label>
+            <div className="relative mt-1.5">
+              <input
+                id="current-password"
+                type={showCurrentPassword ? "text" : "password"}
+                autoComplete="current-password"
+                value={currentPassword}
+                aria-invalid={Boolean(currentPasswordError)}
+                aria-describedby={
+                  currentPasswordError
+                    ? "current-password-error"
+                    : "current-password-hint"
                 }
-              }}
-              placeholder="Minimal 6 karakter"
-              className={`min-h-[44px] w-full rounded-[12px] border bg-field py-2 pl-3.5 pr-12 text-sm text-ink focus:outline-none ${
-                passwordError
-                  ? "border-[#9a1b1b]"
-                  : "border-ctrl-border focus:border-pr"
-              }`}
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={
-                showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"
-              }
-              className="absolute right-1 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[10px] text-muted transition-colors hover:text-ink"
-            >
-              {showPassword ? (
-                <EyeOff className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Eye className="h-4 w-4" aria-hidden="true" />
-              )}
-            </button>
-          </div>
-          <p id="new-password-hint" className="mt-1 text-xs text-muted">
-            Minimal 6 karakter jika ingin mengganti kata sandi.
-          </p>
-          {passwordError && (
-            <p
-              id="new-password-error"
-              role="alert"
-              className="mt-1 text-xs font-semibold text-nt"
-            >
-              {passwordError}
+                onChange={(e) => {
+                  setCurrentPassword(e.target.value);
+                  if (currentPasswordError && e.target.value) {
+                    setCurrentPasswordError(null);
+                  }
+                }}
+                placeholder="Masukkan kata sandi saat ini"
+                className={`min-h-[44px] w-full rounded-[12px] border bg-field py-2 pl-3.5 pr-12 text-sm text-ink focus:outline-none ${
+                  currentPasswordError
+                    ? "border-[#9a1b1b]"
+                    : "border-ctrl-border focus:border-pr"
+                }`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowCurrentPassword((prev) => !prev)}
+                aria-label={
+                  showCurrentPassword
+                    ? "Sembunyikan kata sandi saat ini"
+                    : "Tampilkan kata sandi saat ini"
+                }
+                className="absolute right-1 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[10px] text-muted transition-colors hover:text-ink"
+              >
+                {showCurrentPassword ? (
+                  <EyeOff className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+            <p id="current-password-hint" className="mt-1 text-xs text-muted">
+              Diperlukan untuk memverifikasi identitas dan mencabut sesi lama.
             </p>
-          )}
+            {currentPasswordError && (
+              <p
+                id="current-password-error"
+                role="alert"
+                className="mt-1 text-xs font-semibold text-nt"
+              >
+                {currentPasswordError}
+              </p>
+            )}
+          </div>
+
+          <div>
+            <label
+              htmlFor="new-password"
+              className="block text-xs font-bold text-ink"
+            >
+              Kata Sandi Baru (kosongkan jika tidak ingin mengubah)
+            </label>
+            <div className="relative mt-1.5">
+              <input
+                id="new-password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                value={newPassword}
+                aria-invalid={Boolean(passwordError)}
+                aria-describedby={
+                  passwordError ? "new-password-error" : "new-password-hint"
+                }
+                onChange={(e) => {
+                  setNewPassword(e.target.value);
+                  if (
+                    passwordError &&
+                    (!e.target.value.trim() || e.target.value.trim().length >= 8)
+                  ) {
+                    setPasswordError(null);
+                  }
+                }}
+                placeholder="Minimal 8 karakter"
+                className={`min-h-[44px] w-full rounded-[12px] border bg-field py-2 pl-3.5 pr-12 text-sm text-ink focus:outline-none ${
+                  passwordError
+                    ? "border-[#9a1b1b]"
+                    : "border-ctrl-border focus:border-pr"
+                }`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={
+                  showPassword ? "Sembunyikan kata sandi baru" : "Tampilkan kata sandi baru"
+                }
+                className="absolute right-1 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[10px] text-muted transition-colors hover:text-ink"
+              >
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+            <p id="new-password-hint" className="mt-1 text-xs text-muted">
+              Minimal 8 karakter jika ingin mengganti kata sandi.
+            </p>
+            {passwordError && (
+              <p
+                id="new-password-error"
+                role="alert"
+                className="mt-1 text-xs font-semibold text-nt"
+              >
+                {passwordError}
+              </p>
+            )}
+          </div>
         </div>
 
         <div className="flex justify-end border-t border-line pt-4">

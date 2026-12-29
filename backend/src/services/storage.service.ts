@@ -175,15 +175,32 @@ async function isClaimParticipant(
   return Boolean(paidItem);
 }
 
+const SAFE_OBJECT_PATH_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9/_.-]{0,254}$/;
+
+export function isValidObjectPath(objectPath: string): boolean {
+  if (!objectPath || !SAFE_OBJECT_PATH_REGEX.test(objectPath)) return false;
+  if (
+    objectPath.includes("..") ||
+    objectPath.includes("\\") ||
+    objectPath.includes("//") ||
+    objectPath.startsWith("/")
+  ) {
+    return false;
+  }
+  const lower = objectPath.toLowerCase();
+  if (lower.includes("%2e") || lower.includes("%2f") || lower.includes("%5c")) {
+    return false;
+  }
+  return true;
+}
+
 async function canEmployeeAccessReceiptOrReport(
   userId: string,
   objectPath: string
 ): Promise<boolean> {
   if (objectPath.startsWith(`${userId}/`)) return true;
 
-  const basename = objectPath.split("/").pop() || "";
-
-  // Cari Work Report yang memuat path persis atau berakhiran nama berkas yang sama
+  // Pencocokan path eksak saja (tanpa fallback basename endsWith untuk mencegah IDOR)
   const { data: reportByPhoto } = await supabase
     .from("work_reports")
     .select("schedule_id, submitted_by, photo_paths, document_path")
@@ -201,24 +218,6 @@ async function canEmployeeAccessReceiptOrReport(
       .limit(1)
       .maybeSingle();
     reportMatch = reportByDoc;
-  }
-
-  if (!reportMatch && basename) {
-    const { data: recentReports } = await supabase
-      .from("work_reports")
-      .select("schedule_id, submitted_by, photo_paths, document_path")
-      .limit(100);
-
-    if (Array.isArray(recentReports)) {
-      reportMatch = recentReports.find((row) => {
-        const photos = Array.isArray(row.photo_paths) ? row.photo_paths : [];
-        return (
-          photos.some((p: string) => p === objectPath || p.endsWith(`/${basename}`)) ||
-          row.document_path === objectPath ||
-          (typeof row.document_path === "string" && row.document_path.endsWith(`/${basename}`))
-        );
-      }) || null;
-    }
   }
 
   if (reportMatch) {
@@ -258,7 +257,7 @@ export async function getAuthorizedSignedUrl(
     return { error: "Bucket penyimpanan tidak valid.", code: 400 };
   }
 
-  if (!objectPath || objectPath.includes("..")) {
+  if (!isValidObjectPath(objectPath)) {
     return { error: "Path berkas tidak valid.", code: 400 };
   }
 
@@ -269,14 +268,15 @@ export async function getAuthorizedSignedUrl(
         return { error: "Anda tidak memiliki izin mengakses berkas ini.", code: 403 };
       }
     } else if (bucket === "transfer-proofs") {
+      // FINAL (Aturan Mas Syarif & PRD T7): bukti transfer hanya untuk Direktur atau karyawan penerima (recipient_profile_id)
       const { data: claim } = await supabase
         .from("claims")
-        .select("id, submitted_by, recipient_profile_id, schedule_id")
+        .select("id, recipient_profile_id")
         .eq("transfer_proof_path", objectPath)
         .limit(1)
         .maybeSingle();
 
-      const allowed = claim ? await isClaimParticipant(claim, userId) : false;
+      const allowed = Boolean(claim && claim.recipient_profile_id === userId);
       if (!allowed) {
         return { error: "Anda tidak memiliki izin mengakses bukti transfer ini.", code: 403 };
       }

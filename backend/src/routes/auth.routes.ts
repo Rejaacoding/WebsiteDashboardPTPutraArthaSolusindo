@@ -3,8 +3,16 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { supabase } from "../config/supabase";
 import { detectFileSignature } from "../services/storage.service";
-import { authenticateToken, type AuthRequest } from "../middlewares/auth.middleware";
-import { loginRateLimiter } from "../middlewares/rateLimit.middleware";
+import {
+  authenticateToken,
+  computePasswordFingerprint,
+  type AuthRequest,
+} from "../middlewares/auth.middleware";
+import {
+  loginRateLimiter,
+  recordFailedLoginAttempt,
+  resetLoginAccountRateLimit,
+} from "../middlewares/rateLimit.middleware";
 
 const router = Router();
 
@@ -57,13 +65,14 @@ interface ProfileRow {
 export async function verifyAndUpgradePassword(
   plainPassword: string,
   profile: ProfileRow
-): Promise<boolean> {
+): Promise<{ valid: boolean; effectiveHash: string }> {
   const storedHash = (profile.password_hash || profile.password || "").trim();
-  if (!storedHash) return false;
+  if (!storedHash) return { valid: false, effectiveHash: "" };
 
   const isBcryptHash = /^\$2[aby]\$\d{2}\$/.test(storedHash);
   if (isBcryptHash) {
-    return bcrypt.compare(plainPassword, storedHash);
+    const valid = await bcrypt.compare(plainPassword, storedHash);
+    return { valid, effectiveHash: storedHash };
   }
 
   if (plainPassword === storedHash) {
@@ -74,10 +83,10 @@ export async function verifyAndUpgradePassword(
         .update({ password_hash: upgradedHash })
         .eq("id", profile.id);
     }
-    return true;
+    return { valid: true, effectiveHash: upgradedHash };
   }
 
-  return false;
+  return { valid: false, effectiveHash: storedHash };
 }
 
 /**
@@ -97,10 +106,8 @@ export async function verifyAndUpgradePassword(
  *             properties:
  *               email:
  *                 type: string
- *                 example: adit@pas.local
  *               password:
  *                 type: string
- *                 example: demo123
  *     responses:
  *       200:
  *         description: Login berhasil
@@ -127,8 +134,8 @@ router.post("/login", loginRateLimiter, async (req: Request, res: Response) => {
 
   const { data: profile, error } = await supabase
     .from("profiles")
-    .select("*")
-    .ilike("email", email)
+    .select("id, full_name, email, role, jabatan, password_hash")
+    .eq("email", email)
     .maybeSingle<ProfileRow>();
 
   if (error) {
@@ -139,15 +146,22 @@ router.post("/login", loginRateLimiter, async (req: Request, res: Response) => {
   }
 
   if (!profile) {
+    recordFailedLoginAttempt(req, email);
     res.status(401).json({ message: "Email atau password tidak sesuai." });
     return;
   }
 
-  const isPasswordValid = await verifyAndUpgradePassword(password, profile);
+  const { valid: isPasswordValid, effectiveHash } = await verifyAndUpgradePassword(
+    password,
+    profile
+  );
   if (!isPasswordValid) {
+    recordFailedLoginAttempt(req, email);
     res.status(401).json({ message: "Email atau password tidak sesuai." });
     return;
   }
+
+  resetLoginAccountRateLimit(req, email);
 
   const fullName = profile.full_name || profile.name || profile.email;
 
@@ -158,9 +172,10 @@ router.post("/login", loginRateLimiter, async (req: Request, res: Response) => {
       email: profile.email,
       role: profile.role,
       full_name: fullName,
+      pwd_fp: computePasswordFingerprint(effectiveHash, jwtSecret),
     },
     jwtSecret,
-    { expiresIn: "7d" }
+    { algorithm: "HS256", expiresIn: "24h" }
   );
 
   const avatarUrl = await getAvatarSignedUrl(profile.id);
@@ -355,6 +370,8 @@ router.patch("/profile", authenticateToken, async (req: AuthRequest, res: Respon
     typeof req.body?.bank_account_holder === "string"
       ? req.body.bank_account_holder.trim()
       : undefined;
+  const currentPassword =
+    typeof req.body?.current_password === "string" ? req.body.current_password : "";
   const newPassword =
     typeof req.body?.new_password === "string" ? req.body.new_password.trim() : "";
 
@@ -375,9 +392,15 @@ router.patch("/profile", authenticateToken, async (req: AuthRequest, res: Respon
     return;
   }
 
-  if (newPassword && newPassword.length < 6) {
-    res.status(400).json({ message: "Kata sandi baru minimal 6 karakter." });
-    return;
+  if (newPassword) {
+    if (!currentPassword) {
+      res.status(400).json({ message: "Kata sandi saat ini wajib diisi untuk mengubah kata sandi." });
+      return;
+    }
+    if (newPassword.length < 8) {
+      res.status(400).json({ message: "Kata sandi baru minimal 8 karakter." });
+      return;
+    }
   }
 
   const updates: Record<string, string | number | null> = {};
@@ -422,8 +445,27 @@ router.patch("/profile", authenticateToken, async (req: AuthRequest, res: Respon
     updates.status_updated_at = new Date().toISOString();
   }
 
+  let rotatedPasswordHash: string | null = null;
   if (newPassword) {
-    updates.password_hash = await bcrypt.hash(newPassword, 12);
+    const { data: currentProfile, error: currentErr } = await supabase
+      .from("profiles")
+      .select("id, email, role, full_name, password_hash")
+      .eq("id", req.user!.id)
+      .maybeSingle<ProfileRow>();
+
+    if (currentErr || !currentProfile) {
+      res.status(503).json({ message: "Gagal memverifikasi kata sandi saat ini. Silakan coba sesaat lagi." });
+      return;
+    }
+
+    const { valid } = await verifyAndUpgradePassword(currentPassword, currentProfile);
+    if (!valid) {
+      res.status(401).json({ message: "Kata sandi saat ini tidak sesuai." });
+      return;
+    }
+
+    rotatedPasswordHash = await bcrypt.hash(newPassword, 12);
+    updates.password_hash = rotatedPasswordHash;
   }
 
   if (Object.keys(updates).length === 0) {
@@ -439,8 +481,27 @@ router.patch("/profile", authenticateToken, async (req: AuthRequest, res: Respon
     .single();
 
   if (error || !updated) {
-    res.status(500).json({ message: error?.message || "Gagal memperbarui profil." });
+    res.status(500).json({ message: "Gagal memperbarui profil. Silakan coba sesaat lagi." });
     return;
+  }
+
+  let rotatedToken: string | undefined;
+  if (rotatedPasswordHash) {
+    const jwtSecret = (process.env.JWT_SECRET || "").trim();
+    if (jwtSecret) {
+      rotatedToken = jwt.sign(
+        {
+          id: updated.id,
+          sub: updated.id,
+          email: updated.email,
+          role: updated.role,
+          full_name: updated.full_name || updated.email,
+          pwd_fp: computePasswordFingerprint(rotatedPasswordHash, jwtSecret),
+        },
+        jwtSecret,
+        { algorithm: "HS256", expiresIn: "24h" }
+      );
+    }
   }
 
   res.json({
@@ -450,6 +511,7 @@ router.patch("/profile", authenticateToken, async (req: AuthRequest, res: Respon
         : newPassword
           ? "Profil rekening dan kata sandi berhasil diperbarui."
           : "Data rekening pencairan berhasil disimpan.",
+    ...(rotatedToken ? { token: rotatedToken } : {}),
     user: { ...updated, avatar_url: await getAvatarSignedUrl(updated.id) },
   });
 });
@@ -518,7 +580,7 @@ router.post("/avatar", authenticateToken, async (req: AuthRequest, res: Response
     });
 
   if (uploadError) {
-    res.status(500).json({ message: uploadError.message || "Gagal mengunggah foto profil." });
+    res.status(500).json({ message: "Gagal mengunggah foto profil. Silakan coba sesaat lagi." });
     return;
   }
 
@@ -536,7 +598,7 @@ router.delete("/avatar", authenticateToken, async (req: AuthRequest, res: Respon
     .remove([objectPath]);
 
   if (removeError) {
-    res.status(500).json({ message: removeError.message || "Gagal menghapus foto profil." });
+    res.status(500).json({ message: "Gagal menghapus foto profil. Silakan coba sesaat lagi." });
     return;
   }
 

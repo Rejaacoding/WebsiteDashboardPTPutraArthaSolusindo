@@ -25,7 +25,8 @@ router.get(
       const [schedulesRes, reportsRes, claimsRes] = await Promise.all([
         supabase
           .from("work_schedules")
-          .select("id, status, created_by, creator:profiles!work_schedules_created_by_fkey(full_name)"),
+          .select("id, status, is_deleted, created_by, creator:profiles!work_schedules_created_by_fkey(full_name)")
+          .or("is_deleted.is.null,is_deleted.eq.false"),
         supabase.from("work_reports").select("id, status"),
         supabase.from("claims").select("id, status, total_submitted, total_approved"),
       ]);
@@ -34,7 +35,7 @@ router.get(
       if (reportsRes.error) throw new Error(reportsRes.error.message);
       if (claimsRes.error) throw new Error(claimsRes.error.message);
 
-      const schedules = schedulesRes.data || [];
+      const schedules = (schedulesRes.data || []).filter((s) => s.is_deleted !== true);
       const reports = reportsRes.data || [];
       const claims = claimsRes.data || [];
 
@@ -73,7 +74,8 @@ router.get(
         technicians: Array.from(technicianStats.values()),
       });
     } catch (err) {
-      res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+      console.error("[dashboard/summary] error:", err);
+      res.status(500).json({ message: "Terjadi kesalahan pada server. Silakan coba sesaat lagi." });
     }
   }
 );

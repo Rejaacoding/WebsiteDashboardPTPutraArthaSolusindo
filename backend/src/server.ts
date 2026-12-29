@@ -9,7 +9,6 @@ import authRoutes from "./routes/auth.routes";
 import scheduleRoutes from "./routes/schedule.routes";
 import reportRoutes from "./routes/report.routes";
 import claimRoutes from "./routes/claim.routes";
-import leaveRoutes from "./routes/leave.routes";
 import dashboardRoutes from "./routes/dashboard.routes";
 import storageRoutes from "./routes/storage.routes";
 
@@ -22,6 +21,9 @@ const logger = pino({
       "req.headers.authorization",
       "req.headers.cookie",
       "*.password",
+      "*.password_hash",
+      "*.current_password",
+      "*.new_password",
       "*.token",
     ],
     censor: "[REDACTED]",
@@ -33,12 +35,16 @@ const PORT = process.env.PORT || 5000;
 
 app.disable("x-powered-by");
 
-app.use((_req, res, next) => {
+app.use((req, res, next) => {
+  res.setHeader("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
   res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+  if (req.path.startsWith("/api/")) {
+    res.setHeader("Cache-Control", "no-store");
+  }
   next();
 });
 
@@ -51,7 +57,7 @@ const defaultOrigins = [
 const envOrigins = (process.env.ALLOWED_ORIGINS || "")
   .split(",")
   .map((origin) => origin.trim().replace(/\/$/, ""))
-  .filter(Boolean);
+  .filter((origin) => Boolean(origin) && origin !== "*");
 
 const allowedOrigins = Array.from(new Set([...defaultOrigins, ...envOrigins]));
 
@@ -59,7 +65,7 @@ const corsOptions: cors.CorsOptions = {
   origin: (origin, callback) => {
     if (!origin) return callback(null, true);
     const cleanOrigin = origin.replace(/\/$/, "");
-    if (allowedOrigins.includes("*") || allowedOrigins.includes(cleanOrigin)) {
+    if (allowedOrigins.includes(cleanOrigin)) {
       return callback(null, true);
     }
     return callback(null, false);
@@ -72,43 +78,6 @@ const corsOptions: cors.CorsOptions = {
 
 app.use(cors(corsOptions));
 app.use(express.json({ limit: "1mb" }));
-
-// shortcut: in-memory login limiter resets on serverless cold start; move to Redis/Upstash if opened beyond internal office
-const loginAttempts = new Map<string, { count: number; resetAt: number }>();
-
-app.use("/api/auth/login", (req, res, next) => {
-  if (req.method !== "POST") return next();
-  const ip =
-    (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() ||
-    req.ip ||
-    "unknown";
-  const now = Date.now();
-  const windowMs = 15 * 60 * 1000;
-
-  if (loginAttempts.size > 1000) {
-    for (const [key, entry] of loginAttempts.entries()) {
-      if (now > entry.resetAt) loginAttempts.delete(key);
-    }
-  }
-
-  const record = loginAttempts.get(ip);
-
-  if (!record || now > record.resetAt) {
-    loginAttempts.set(ip, { count: 1, resetAt: now + windowMs });
-    return next();
-  }
-
-  if (record.count >= 15) {
-    logger.warn({ event: "auth_rate_limited", ip }, "Percobaan login melewati batas");
-    res.status(429).json({
-      message: "Terlalu banyak percobaan login. Silakan coba kembali dalam 15 menit.",
-    });
-    return;
-  }
-
-  record.count += 1;
-  next();
-});
 
 app.use((req, res, next) => {
   const start = Date.now();
@@ -137,9 +106,17 @@ app.use((req, res, next) => {
   next();
 });
 
-const swaggerEnabled = process.env.ENABLE_SWAGGER !== "false";
+const swaggerEnabled =
+  process.env.ENABLE_SWAGGER === "true" &&
+  process.env.NODE_ENV !== "production" &&
+  process.env.VERCEL_ENV !== "production";
 
-app.get("/", (_req, res) => {
+app.all("/", (req, res) => {
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    res.setHeader("Allow", "GET, HEAD");
+    res.status(405).json({ message: "Method Not Allowed." });
+    return;
+  }
   if (swaggerEnabled) {
     res.redirect("/api-docs");
     return;
@@ -209,7 +186,9 @@ app.use("/api/auth", authRoutes);
 app.use("/api/schedules", scheduleRoutes);
 app.use("/api/reports", reportRoutes);
 app.use("/api/claims", claimRoutes);
-app.use("/api/leaves", leaveRoutes);
+app.use("/api/leaves", (_req, res) => {
+  res.status(410).json({ message: "Modul cuti saat ini ditunda dan tidak aktif." });
+});
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/storage", storageRoutes);
 

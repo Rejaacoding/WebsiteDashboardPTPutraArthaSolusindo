@@ -19,5 +19,8 @@
     "url": "git+https://github.com/Rejaacoding/WebsiteDashboardPTPutraArthaSolusindo.git"
   },
   "license": "UNLICENSED",
-  "homepage": "https://kantorptpas.vercel.app"
+  "homepage": "https://kantorptpas.vercel.app",
+  "devDependencies": {
+    "cypress": "^16.6.0"
+  }
 }

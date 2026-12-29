@@ -77,7 +77,25 @@ const corsOptions: cors.CorsOptions = {
 };
 
 app.use(cors(corsOptions));
-app.use(express.json({ limit: "1mb" }));
+
+const jsonDefaultParser = express.json({ limit: "1mb" });
+const jsonAvatarParser = express.json({ limit: "2mb" });
+const jsonStorageUploadParser = express.json({ limit: "4.5mb" });
+
+app.use((req, res, next) => {
+  if (req.method === "POST") {
+    const cleanPath = req.path.replace(/\/+$/, "");
+    if (cleanPath === "/api/storage/upload") {
+      jsonStorageUploadParser(req, res, next);
+      return;
+    }
+    if (cleanPath === "/api/auth/avatar") {
+      jsonAvatarParser(req, res, next);
+      return;
+    }
+  }
+  jsonDefaultParser(req, res, next);
+});
 
 app.use((req, res, next) => {
   const start = Date.now();

@@ -2,7 +2,9 @@ import http from "k6/http";
 import { check, sleep } from "k6";
 
 /**
- * Uji Beban Aman Grafana k6 - PT Putra Artha Solusindo (10 -> 50 -> 100 -> 150 VU)
+ * Uji Beban Aman Grafana k6 - PT Putra Artha Solusindo
+ * Default: mode operasional 10 -> 50 -> 100 -> 150 VU
+ * Opsional (stress / kapasitas puncak): -e CAPACITY_MODE=500 (10 -> 50 -> 100 -> 250 -> 500 VU)
  * KHUSUS STAGING / LOCAL PREVIEW. Dilarang menjalankan ke produksi!
  *
  * Contoh eksekusi lokal/staging:
@@ -11,9 +13,17 @@ import { check, sleep } from "k6";
  *     -e K6_EMAIL=staging-user@pas.local \
  *     -e K6_PASSWORD=<REDACTED> \
  *     tests/load/load-test.js
+ *
+ * Contoh eksekusi profil kapasitas 500 VU:
+ *   k6 run -e CAPACITY_MODE=500 \
+ *     -e K6_API_BASE=http://localhost:5000 \
+ *     -e K6_EMAIL=staging-user@pas.local \
+ *     -e K6_PASSWORD=<REDACTED> \
+ *     tests/load/load-test.js
  */
 
 const RAW_API_BASE = (__ENV.K6_API_BASE || "http://localhost:5000").replace(/\/+$/, "");
+const IS_CAPACITY_500 = String(__ENV.CAPACITY_MODE || "").trim() === "500";
 
 const FORBIDDEN_PROD_HOSTS = [
   "kantorptpas.vercel.app",
@@ -25,19 +35,30 @@ const FORBIDDEN_PROD_HOSTS = [
 for (const host of FORBIDDEN_PROD_HOSTS) {
   if (RAW_API_BASE.toLowerCase().includes(host)) {
     throw new Error(
-      `[SAFETY GUARD] Dilarang menjalankan k6 10-150 VU terhadap host produksi (${host}). Arahkan K6_API_BASE ke environment staging atau lokal.`
+      `[SAFETY GUARD] Dilarang menjalankan k6 (${IS_CAPACITY_500 ? "10-500" : "10-150"} VU) terhadap host produksi (${host}). Arahkan K6_API_BASE ke environment staging atau lokal.`
     );
   }
 }
 
+const DEFAULT_STAGES = [
+  { duration: "20s", target: 10 },  // Pemanasan ringan (10 karyawan bersamaan)
+  { duration: "30s", target: 50 },  // Beban harian normal (50 karyawan)
+  { duration: "40s", target: 100 }, // Beban puncak 1 kantor (100 karyawan)
+  { duration: "40s", target: 150 }, // Margin puncak operasional (150 VU)
+  { duration: "15s", target: 0 },   // Pendinginan
+];
+
+const CAPACITY_500_STAGES = [
+  { duration: "20s", target: 10 },  // Pemanasan ringan
+  { duration: "30s", target: 50 },  // Beban harian normal
+  { duration: "30s", target: 100 }, // Beban puncak 1 kantor
+  { duration: "40s", target: 250 }, // Stress menengah (ukur dampak query pwd_fp)
+  { duration: "40s", target: 500 }, // Kapasitas puncak (ukur breaking point)
+  { duration: "20s", target: 0 },   // Pendinginan
+];
+
 export const options = {
-  stages: [
-    { duration: "20s", target: 10 },  // Pemanasan ringan (10 karyawan bersamaan)
-    { duration: "30s", target: 50 },  // Beban harian normal (50 karyawan)
-    { duration: "40s", target: 100 }, // Beban puncak 1 kantor (100 karyawan)
-    { duration: "40s", target: 150 }, // Margin puncak di atas kapasitas kantor (150 VU)
-    { duration: "15s", target: 0 },   // Pendinginan
-  ],
+  stages: IS_CAPACITY_500 ? CAPACITY_500_STAGES : DEFAULT_STAGES,
   thresholds: {
     http_req_failed: ["rate<0.01"],
     "http_req_duration{endpoint:health}": ["p(95)<500"],

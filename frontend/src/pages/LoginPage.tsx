@@ -121,7 +121,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
         {FLOATING_LOGOS.map((logo, idx) => (
           <img
             key={idx}
-            src="/brand/fox-logo-112.png"
+            src="/brand/fox-logo-112.webp"
             alt=""
             width={logo.size}
             height={logo.size}
@@ -136,22 +136,14 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           />
         ))}
       </div>
-{/* Mobile Top Illustration Stage (visible < 640px) */}
-      <div className="relative z-10 sm:hidden">
-        <AuthCreativeStage compact />
-      </div>
-
-      {/* Card (Desktop: centered rounded card; Mobile: elevated bottom sheet) */}
+      {/* Card (Desktop: centered rounded card; Mobile: top stage + elevated bottom sheet, single AuthCreativeStage) */}
       <section
         aria-label="Masuk ke Kantor"
-        className="pas-stagger-in relative z-20 flex flex-1 flex-col rounded-t-[28px] bg-white shadow-[0_-10px_30px_rgba(120,50,0,0.12)] sm:w-full sm:max-w-[448px] sm:flex-none sm:overflow-hidden sm:rounded-[28px] sm:shadow-[0_24px_60px_rgba(120,50,0,0.22)]"
+        className="pas-login-enter relative z-20 flex flex-1 flex-col sm:w-full sm:max-w-[448px] sm:flex-none sm:overflow-hidden sm:rounded-[28px] sm:bg-white sm:shadow-[0_24px_60px_rgba(120,50,0,0.22)]"
       >
-        {/* Desktop Illustration Stage (visible >= 640px) */}
-        <div className="hidden sm:block">
-          <AuthCreativeStage />
-        </div>
+        <AuthCreativeStage />
 
-        <div className="flex flex-1 flex-col gap-4 px-6 pb-8 pt-7 sm:px-8 sm:pb-6 sm:pt-1">
+        <div className="flex flex-1 flex-col gap-4 rounded-t-[28px] bg-white px-6 pb-8 pt-7 shadow-[0_-10px_30px_rgba(120,50,0,0.12)] sm:rounded-none sm:px-8 sm:pb-6 sm:pt-1 sm:shadow-none">
           <div className="text-center">
             <h1 className="text-[26px] font-extrabold leading-[1.12] tracking-[-0.02em] text-ink sm:text-[30px]">
               Masuk ke Kantor

@@ -21,10 +21,10 @@ export function SleepingFoxEmpty({
       } ${className}`.trim()}
     >
       <img
-        src="/brand/maskot-tidur-empty-state.png?v=3"
+        src="/brand/maskot-tidur-v4.webp"
         alt=""
-        width={760}
-        height={732}
+        width={300}
+        height={289}
         className={`h-auto object-contain ${compact ? "w-[104px]" : "w-[144px]"}`}
       />
       <p
@@ -97,10 +97,10 @@ export function EmptyStateCard({
       className={`flex flex-col items-center justify-center rounded-[18px] border border-line bg-card px-5 py-9 text-center ${className}`.trim()}
     >
       <img
-        src="/brand/maskot-tidur-empty-state.png?v=3"
+        src="/brand/maskot-tidur-v4.webp"
         alt=""
-        width={760}
-        height={732}
+        width={300}
+        height={289}
         className="mb-2 h-auto w-[146px] object-contain"
       />
       <h3 className="text-[17px] font-extrabold text-ink">{title}</h3>

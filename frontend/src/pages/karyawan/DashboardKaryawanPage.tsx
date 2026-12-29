@@ -587,10 +587,10 @@ export function DashboardKaryawanPage() {
                   {todaySchedules.length === 0 ? (
                     <div className="flex flex-1 flex-col items-center justify-center gap-2 px-3 py-6 text-center">
                       <img
-                        src="/brand/maskot-tidur-empty-state.png?v=3"
+                        src="/brand/maskot-tidur-v4.webp"
                         alt=""
-                        width={760}
-                        height={732}
+                        width={300}
+                        height={289}
                         className="h-auto w-[146px] object-contain"
                       />
                       <p className="text-[19px] font-extrabold text-ink">

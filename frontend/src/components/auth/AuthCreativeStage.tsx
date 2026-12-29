@@ -1,18 +1,8 @@
 import { Calendar, ClipboardCheck, Receipt } from "lucide-react";
 
-interface AuthCreativeStageProps {
-  compact?: boolean;
-}
-
-export function AuthCreativeStage({ compact = false }: AuthCreativeStageProps) {
+export function AuthCreativeStage() {
   return (
-    <div
-      className={
-        compact
-          ? "relative flex w-full flex-col items-center overflow-hidden px-5 pb-2 pt-5"
-          : "relative flex w-full flex-col items-center overflow-hidden bg-gradient-to-b from-[#fff2e6] via-[#fff8f2] to-white px-6 pb-2 pt-6"
-      }
-    >
+    <div className="relative flex w-full flex-col items-center overflow-hidden px-5 pb-2 pt-5 sm:bg-gradient-to-b sm:from-[#fff2e6] sm:via-[#fff8f2] sm:to-white sm:px-6 sm:pt-6">
       <span
         aria-hidden="true"
         className="pointer-events-none absolute left-1/2 top-[76px] h-[156px] w-[264px] -translate-x-1/2 rounded-[58%_42%_52%_48%/55%_52%_48%_45%] bg-soft/85"
@@ -25,7 +15,7 @@ export function AuthCreativeStage({ compact = false }: AuthCreativeStageProps) {
       {/* Brand Stack terpusat: Logo di atas, teks PT PUTRA ARTHA / SOLUSINDO tegas */}
       <div className="relative z-20 mx-auto mb-2 flex w-full flex-col items-center justify-center text-center">
         <img
-          src="/brand/fox-logo-112.png"
+          src="/brand/fox-logo-112.webp"
           alt="PT Putra Artha Solusindo"
           width={42}
           height={42}
@@ -64,11 +54,12 @@ export function AuthCreativeStage({ compact = false }: AuthCreativeStageProps) {
         </div>
 
         <img
-          src="/brand/maskotloginpage-opt.png?v=3"
+          src="/brand/maskotloginpage-v4.webp"
           alt="Maskot PT Putra Artha Solusindo membawa laptop"
-          width={302}
-          height={360}
+          width={264}
+          height={315}
           fetchPriority="high"
+          decoding="async"
           className="pas-bob-login relative z-10 h-auto w-[124px] object-contain drop-shadow-[0_10px_14px_rgba(120,50,0,0.2)] sm:w-[132px]"
         />
       </div>

@@ -479,7 +479,7 @@ export function AppShell({
               {SIDEBAR_FLOATING_LOGOS.map((item, index) => (
                 <img
                   key={index}
-                  src="/brand/fox-logo-112.png"
+                  src="/brand/fox-logo-112.webp"
                   alt=""
                   width={item.size}
                   height={item.size}
@@ -508,7 +508,7 @@ export function AppShell({
                   }`}
                 >
                   <img
-                    src="/brand/fox-logo-112.png"
+                    src="/brand/fox-logo-112.webp"
                     alt="Logo PT Putra Artha Solusindo"
                     width={44}
                     height={44}
@@ -677,7 +677,7 @@ export function AppShell({
                 className="inline-flex shrink-0 items-center gap-2 lg:hidden"
               >
                 <img
-                  src="/brand/fox-logo-112.png"
+                  src="/brand/fox-logo-112.webp"
                   alt=""
                   width={36}
                   height={36}

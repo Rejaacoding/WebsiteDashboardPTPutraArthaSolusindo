@@ -42,7 +42,8 @@ router.get("/", authenticateToken, async (req: AuthRequest, res) => {
     const claims = await listClaims(req.user!.id, req.user!.role, statusFilter);
     res.json({ data: claims });
   } catch (err) {
-    res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+    console.error("[claims] error:", err);
+    res.status(500).json({ message: "Terjadi kesalahan pada server. Silakan coba sesaat lagi." });
   }
 });
 
@@ -108,7 +109,8 @@ router.post(
         updated_claims: "updated_claims" in result ? result.updated_claims : undefined,
       });
     } catch (err) {
-      res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+      console.error("[claims] error:", err);
+      res.status(500).json({ message: "Terjadi kesalahan pada server. Silakan coba sesaat lagi." });
     }
   }
 );
@@ -151,7 +153,8 @@ router.put(
 
       res.json({ message: "Revisi klaim berhasil dikirim ulang.", data: result.data });
     } catch (err) {
-      res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+      console.error("[claims] error:", err);
+      res.status(500).json({ message: "Terjadi kesalahan pada server. Silakan coba sesaat lagi." });
     }
   }
 );
@@ -220,7 +223,8 @@ router.patch(
         updated_claims: "updated_claims" in result ? result.updated_claims : undefined,
       });
     } catch (err) {
-      res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+      console.error("[claims] error:", err);
+      res.status(500).json({ message: "Terjadi kesalahan pada server. Silakan coba sesaat lagi." });
     }
   }
 );
@@ -279,7 +283,8 @@ router.patch(
         updated_claims: "updated_claims" in result ? result.updated_claims : undefined,
       });
     } catch (err) {
-      res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+      console.error("[claims] error:", err);
+      res.status(500).json({ message: "Terjadi kesalahan pada server. Silakan coba sesaat lagi." });
     }
   }
 );
@@ -340,7 +345,8 @@ router.patch("/:id/confirm", authenticateToken, async (req: AuthRequest, res) =>
       data: result.data,
     });
   } catch (err) {
-    res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+    console.error("[claims] error:", err);
+    res.status(500).json({ message: "Terjadi kesalahan pada server. Silakan coba sesaat lagi." });
   }
 });
 

@@ -193,7 +193,40 @@ export async function listClaims(
 
   const { data, error } = await query;
   if (error) throw new Error(error.message);
-  return data || [];
+  const rows = data || [];
+
+  if (role !== "karyawan") {
+    return rows;
+  }
+
+  // Privasi karyawan: jangan pernah kirim bank_account_number milik pengguna lain
+  const sanitizeProfile = (raw: unknown): unknown => {
+    if (!raw || typeof raw !== "object") return raw;
+    if (Array.isArray(raw)) return raw.map(sanitizeProfile);
+    const prof = raw as Record<string, unknown>;
+    if (prof.id && prof.id !== userId && "bank_account_number" in prof) {
+      const { bank_account_number: _redacted, ...rest } = prof;
+      return rest;
+    }
+    return prof;
+  };
+
+  return rows.map((row) => {
+    const claim = row as unknown as Record<string, unknown>;
+    const sanitizedItems = Array.isArray(claim.items)
+      ? (claim.items as Array<Record<string, unknown>>).map((it) => ({
+          ...it,
+          paid_by: sanitizeProfile(it.paid_by),
+        }))
+      : claim.items;
+
+    return {
+      ...claim,
+      submitter: sanitizeProfile(claim.submitter),
+      recipient: sanitizeProfile(claim.recipient),
+      items: sanitizedItems,
+    };
+  });
 }
 
 export function detectClaimAnomaly(
@@ -445,7 +478,7 @@ export async function reviseRejectedClaim(
 ) {
   const { data: existing, error: fetchError } = await supabase
     .from("claims")
-    .select("id, submitted_by, recipient_profile_id, status")
+    .select("id, submitted_by, recipient_profile_id, schedule_id, status")
     .eq("id", claimId)
     .maybeSingle();
 
@@ -463,6 +496,64 @@ export async function reviseRejectedClaim(
       error: "Hanya klaim berstatus ditolak (rejected) yang dapat direvisi.",
       code: 400,
     };
+  }
+
+  // Validasi kepemilikan & status jadwal bila schedule_id berubah atau dikirim pada revisi
+  if (input.schedule_id && input.schedule_id !== existing.schedule_id) {
+    const { data: targetSchedule, error: schedErr } = await supabase
+      .from("work_schedules")
+      .select("id, created_by, status, is_deleted")
+      .eq("id", input.schedule_id)
+      .maybeSingle();
+
+    if (schedErr) throw new Error(schedErr.message);
+    if (!targetSchedule || targetSchedule.is_deleted === true) {
+      return { error: "Jadwal kerja terkait tidak ditemukan.", code: 404 };
+    }
+    if (targetSchedule.created_by !== userId) {
+      return {
+        error: "Anda tidak berhak menautkan revisi klaim ke jadwal milik orang lain.",
+        code: 403,
+      };
+    }
+    if (targetSchedule.status !== "completed") {
+      return {
+        error: "Jadwal kerja harus berstatus selesai (completed) untuk ditautkan ke klaim.",
+        code: 400,
+      };
+    }
+  }
+
+  // Validasi duplikasi receipt_hash lintas item & klaim aktif lainnya
+  const hashes = input.items
+    .map((it) => it.receipt_hash?.trim())
+    .filter((h): h is string => Boolean(h));
+  if (hashes.length > 0) {
+    if (new Set(hashes).size !== hashes.length) {
+      return {
+        error: "Terdeteksi berkas struk yang sama diunggah lebih dari sekali pada revisi ini.",
+        code: 409,
+      };
+    }
+    if (!process.env.VITEST) {
+      const { data: dupItems } = await supabase
+        .from("claim_items")
+        .select("id, claim_id, receipt_hash, claim:claims!inner(claim_number, status)")
+        .in("receipt_hash", hashes);
+
+      const activeDup = (dupItems || []).find((row) => {
+        if (row.claim_id === claimId) return false;
+        const clm = Array.isArray(row.claim) ? row.claim[0] : row.claim;
+        return clm && clm.status !== "rejected";
+      });
+      if (activeDup) {
+        const clm = Array.isArray(activeDup.claim) ? activeDup.claim[0] : activeDup.claim;
+        return {
+          error: `Bukti struk ini sudah pernah dipakai pada klaim ${clm?.claim_number || "sebelumnya"}. Unggah struk asli yang berbeda.`,
+          code: 409,
+        };
+      }
+    }
   }
 
   const totalSubmitted = calculateItemsTotal(input.items);

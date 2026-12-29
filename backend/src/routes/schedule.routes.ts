@@ -38,7 +38,8 @@ router.get("/employees", authenticateToken, async (_req, res) => {
     const employees = await listEmployees();
     res.json({ data: employees });
   } catch (err) {
-    res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+    console.error("[schedules] error:", err);
+    res.status(500).json({ message: "Terjadi kesalahan pada server. Silakan coba sesaat lagi." });
   }
 });
 
@@ -79,7 +80,8 @@ router.get("/colleague/:employeeId", authenticateToken, async (req: AuthRequest,
     const schedules = await listColleagueSchedules(employeeId);
     res.json({ data: schedules });
   } catch (err) {
-    res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+    console.error("[schedules] error:", err);
+    res.status(500).json({ message: "Terjadi kesalahan pada server. Silakan coba sesaat lagi." });
   }
 });
 
@@ -108,7 +110,8 @@ router.get("/check-conflict", authenticateToken, async (req: AuthRequest, res) =
     );
     res.json(result);
   } catch (err) {
-    res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+    console.error("[schedules] error:", err);
+    res.status(500).json({ message: "Terjadi kesalahan pada server. Silakan coba sesaat lagi." });
   }
 });
 
@@ -144,7 +147,8 @@ router.get("/", authenticateToken, async (req: AuthRequest, res) => {
     );
     res.json({ data: schedules });
   } catch (err) {
-    res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+    console.error("[schedules] error:", err);
+    res.status(500).json({ message: "Terjadi kesalahan pada server. Silakan coba sesaat lagi." });
   }
 });
 
@@ -236,7 +240,8 @@ router.post(
         data: created,
       });
     } catch (err) {
-      res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+      console.error("[schedules] error:", err);
+      res.status(500).json({ message: "Terjadi kesalahan pada server. Silakan coba sesaat lagi." });
     }
   }
 );
@@ -301,7 +306,8 @@ router.put(
 
       res.json({ message: "Jadwal berhasil diperbarui.", data: result.data });
     } catch (err) {
-      res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+      console.error("[schedules] error:", err);
+      res.status(500).json({ message: "Terjadi kesalahan pada server. Silakan coba sesaat lagi." });
     }
   }
 );
@@ -338,7 +344,8 @@ router.patch(
 
       res.json({ message: "Jadwal dikirim ke Direktur.", data: result.data });
     } catch (err) {
-      res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+      console.error("[schedules] error:", err);
+      res.status(500).json({ message: "Terjadi kesalahan pada server. Silakan coba sesaat lagi." });
     }
   }
 );
@@ -375,7 +382,8 @@ router.patch(
 
       res.json({ message: "Jadwal kerja disetujui.", data: result.data });
     } catch (err) {
-      res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+      console.error("[schedules] error:", err);
+      res.status(500).json({ message: "Terjadi kesalahan pada server. Silakan coba sesaat lagi." });
     }
   }
 );
@@ -429,7 +437,8 @@ router.patch(
 
       res.json({ message: "Jadwal kerja ditolak.", data: result.data });
     } catch (err) {
-      res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+      console.error("[schedules] error:", err);
+      res.status(500).json({ message: "Terjadi kesalahan pada server. Silakan coba sesaat lagi." });
     }
   }
 );
@@ -476,7 +485,8 @@ router.patch(
         data: result.data,
       });
     } catch (err) {
-      res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+      console.error("[schedules] error:", err);
+      res.status(500).json({ message: "Terjadi kesalahan pada server. Silakan coba sesaat lagi." });
     }
   }
 );
@@ -527,7 +537,8 @@ router.delete(
 
       res.json({ message: "Jadwal kerja berhasil dihapus.", data: result.data });
     } catch (err) {
-      res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+      console.error("[schedules] error:", err);
+      res.status(500).json({ message: "Terjadi kesalahan pada server. Silakan coba sesaat lagi." });
     }
   }
 );

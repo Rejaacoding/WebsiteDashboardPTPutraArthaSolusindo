@@ -372,58 +372,36 @@ export function AppShell({
     };
   }, [fetchNotifications]);
 
-  // WebSocket Supabase Realtime untuk pembaruan data & notifikasi tanpa refresh manual
+  // Polling berkala 45 detik melalui API backend (menggantikan Supabase Realtime anon key)
   useEffect(() => {
+    const POLL_INTERVAL_MS = 45_000;
     let debounceTimer: number | null = null;
-    const triggerRealtimeSync = () => {
+
+    const triggerSync = () => {
       if (debounceTimer !== null) window.clearTimeout(debounceTimer);
       debounceTimer = window.setTimeout(() => {
         invalidateApiCache();
         window.dispatchEvent(new Event("pas:realtime-updated"));
-      }, 300);
+      }, 250);
     };
 
-    let cancelled = false;
-    let cleanupChannel: (() => void) | null = null;
-
-    void import("../../lib/supabase").then(({ supabase }) => {
-      if (cancelled) return;
-      const channel = supabase
-        .channel(`pas-realtime-${user.id}`)
-        .on(
-          "postgres_changes",
-          { event: "*", schema: "public", table: "work_schedules" },
-          triggerRealtimeSync
-        )
-        .on(
-          "postgres_changes",
-          { event: "*", schema: "public", table: "work_reports" },
-          triggerRealtimeSync
-        )
-        .on(
-          "postgres_changes",
-          { event: "*", schema: "public", table: "claims" },
-          triggerRealtimeSync
-        )
-        .subscribe();
-
-      cleanupChannel = () => {
-        void supabase.removeChannel(channel);
-      };
-    });
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        triggerSync();
+      }
+    }, POLL_INTERVAL_MS);
 
     const handleVisibility = () => {
       if (document.visibilityState === "visible") {
-        triggerRealtimeSync();
+        triggerSync();
       }
     };
     document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
-      cancelled = true;
+      window.clearInterval(intervalId);
       if (debounceTimer !== null) window.clearTimeout(debounceTimer);
       document.removeEventListener("visibilitychange", handleVisibility);
-      cleanupChannel?.();
     };
   }, [user.id]);
 

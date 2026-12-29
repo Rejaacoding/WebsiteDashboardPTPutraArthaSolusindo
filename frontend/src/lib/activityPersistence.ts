@@ -9,7 +9,11 @@ export function getCookie(name: string): string | null {
 
 export function setCookie(name: string, value: string, maxAgeSeconds = DEFAULT_COOKIE_MAX_AGE): void {
   if (typeof document === "undefined") return;
-  document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=${maxAgeSeconds}; SameSite=Lax`;
+  const secureFlag =
+    typeof window !== "undefined" && window.location.protocol === "https:"
+      ? "; Secure"
+      : "";
+  document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=${maxAgeSeconds}; SameSite=Lax${secureFlag}`;
 }
 
 export function loadFormDraft<T>(key: string): T | null {

@@ -47,7 +47,8 @@ router.post("/upload", authenticateToken, async (req: AuthRequest, res) => {
       data: { ...result.data, sha256 },
     });
   } catch (err) {
-    res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+    console.error("[storage] error:", err);
+    res.status(500).json({ message: "Terjadi kesalahan pada server. Silakan coba sesaat lagi." });
   }
 });
 
@@ -93,7 +94,8 @@ router.get("/signed-url", authenticateToken, async (req: AuthRequest, res) => {
 
     res.json({ data: result.data });
   } catch (err) {
-    res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+    console.error("[storage] error:", err);
+    res.status(500).json({ message: "Terjadi kesalahan pada server. Silakan coba sesaat lagi." });
   }
 });
 

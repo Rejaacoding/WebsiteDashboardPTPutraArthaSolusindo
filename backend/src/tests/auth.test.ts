@@ -12,6 +12,9 @@ vi.mock("../config/supabase", () => ({
   supabase: {
     from: vi.fn(() => ({
       select: vi.fn(() => ({
+        eq: vi.fn(() => ({
+          maybeSingle: mockMaybeSingle,
+        })),
         ilike: vi.fn(() => ({
           maybeSingle: mockMaybeSingle,
         })),
@@ -66,7 +69,7 @@ describe("Auth Login & JWT Middleware Regression Tests", () => {
 
   it("menerbitkan JWT dengan id dan sub yang terbaca oleh authenticateToken", async () => {
     const hash = await bcrypt.hash("demo123", 10);
-    mockMaybeSingle.mockResolvedValueOnce({
+    mockMaybeSingle.mockResolvedValue({
       data: {
         id: "11111111-1111-1111-1111-111111111111",
         full_name: "Adit Pratama",

@@ -30,7 +30,8 @@ router.get("/", authenticateToken, async (req: AuthRequest, res) => {
     const reports = await listReports(req.user!.id, req.user!.role);
     res.json({ data: reports });
   } catch (err) {
-    res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+    console.error("[reports] error:", err);
+    res.status(500).json({ message: "Terjadi kesalahan pada server. Silakan coba sesaat lagi." });
   }
 });
 
@@ -109,7 +110,8 @@ router.post(
         data: result.data,
       });
     } catch (err) {
-      res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+      console.error("[reports] error:", err);
+      res.status(500).json({ message: "Terjadi kesalahan pada server. Silakan coba sesaat lagi." });
     }
   }
 );
@@ -162,7 +164,8 @@ router.patch(
 
       res.json({ message: "Laporan kerja telah ditinjau.", data: result.data });
     } catch (err) {
-      res.status(500).json({ message: err instanceof Error ? err.message : "Server error" });
+      console.error("[reports] error:", err);
+      res.status(500).json({ message: "Terjadi kesalahan pada server. Silakan coba sesaat lagi." });
     }
   }
 );

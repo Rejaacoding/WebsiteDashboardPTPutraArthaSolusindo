@@ -198,11 +198,16 @@ describe("Private Storage Security & Signed URLs (AC-5)", () => {
     expect(res.data?.signed_url).toBe("https://storage.local/team-report-photo");
   });
 
-  it("mengizinkan rekan satu tim klaim bersama membuka bukti transfer dari Direktur", async () => {
+  it("hanya mengizinkan penerima klaim (recipient_profile_id) atau Direktur membuka bukti transfer, menolak rekan satu jadwal (403)", async () => {
     storageMocks.from.mockImplementation((table: string) => {
       if (table === "claims") {
         return makeQueryChain(async () => ({
-          data: { id: "clm-1", submitted_by: "user-adit", schedule_id: "sch-1" },
+          data: {
+            id: "clm-1",
+            submitted_by: "user-adit",
+            recipient_profile_id: "user-adit",
+            schedule_id: "sch-1",
+          },
         }));
       }
       if (table === "work_schedules") {
@@ -218,18 +223,26 @@ describe("Private Storage Security & Signed URLs (AC-5)", () => {
       return makeQueryChain(async () => ({ data: null }));
     });
     storageMocks.createSignedUrl.mockResolvedValue({
-      data: { signedUrl: "https://storage.local/team-transfer-proof" },
+      data: { signedUrl: "https://storage.local/recipient-transfer-proof" },
       error: null,
     });
 
-    const res = await getAuthorizedSignedUrl(
+    const teammateRes = await getAuthorizedSignedUrl(
       "user-izzani",
       "karyawan",
       "transfer-proofs",
       "dir-1/transfers/bukti-tim.png"
     );
+    expect(teammateRes.code).toBe(403);
+    expect(teammateRes.data).toBeUndefined();
 
-    expect(res.error).toBeUndefined();
-    expect(res.data?.signed_url).toBe("https://storage.local/team-transfer-proof");
+    const recipientRes = await getAuthorizedSignedUrl(
+      "user-adit",
+      "karyawan",
+      "transfer-proofs",
+      "dir-1/transfers/bukti-tim.png"
+    );
+    expect(recipientRes.error).toBeUndefined();
+    expect(recipientRes.data?.signed_url).toBe("https://storage.local/recipient-transfer-proof");
   });
 });

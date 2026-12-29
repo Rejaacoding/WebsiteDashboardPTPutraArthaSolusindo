@@ -40,6 +40,20 @@ FROM pg_publication_tables
 WHERE pubname = 'supabase_realtime'
 ORDER BY schemaname, tablename;
 
+-- 1e. Cabut hak EXECUTE function SECURITY DEFINER cleanup_qa_verify_records() dari PUBLIC/anon/authenticated
+--     Dipakai oleh backend/scripts/verify-e2e.cjs:427 menggunakan SUPABASE_SERVICE_ROLE_KEY.
+REVOKE ALL ON FUNCTION public.cleanup_qa_verify_records() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.cleanup_qa_verify_records() TO service_role;
+
+-- Verifikasi hak eksekusi pasca-REVOKE (harus anon_exec = false, auth_exec = false, service_exec = true):
+SELECT
+  has_function_privilege('anon', 'public.cleanup_qa_verify_records()', 'EXECUTE') AS anon_exec,
+  has_function_privilege('authenticated', 'public.cleanup_qa_verify_records()', 'EXECUTE') AS auth_exec,
+  has_function_privilege('service_role', 'public.cleanup_qa_verify_records()', 'EXECUTE') AS service_exec;
+
+-- Opsi alternatif jika skrip QA verify-e2e.cjs tidak lagi memakai RPC ini di masa depan:
+-- DROP FUNCTION IF EXISTS public.cleanup_qa_verify_records();
+
 -- -----------------------------------------------------------------------------
 -- BAGIAN 2: Normalisasi Email ke Huruf Kecil (WAJIB sebelum deploy .eq('email'))
 -- -----------------------------------------------------------------------------

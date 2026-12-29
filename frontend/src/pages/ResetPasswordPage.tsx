@@ -15,19 +15,13 @@ export function ResetPasswordPage() {
         background: "linear-gradient(170deg, var(--sb1), var(--sb2))",
       }}
     >
-<div className="relative z-10 sm:hidden">
-        <AuthCreativeStage compact />
-      </div>
-
       <section
         aria-label="Atur ulang kata sandi"
-        className="pas-stagger-in relative z-20 flex flex-1 flex-col rounded-t-[28px] bg-white shadow-[0_-10px_30px_rgba(120,50,0,0.12)] sm:w-full sm:max-w-[448px] sm:flex-none sm:overflow-hidden sm:rounded-[28px] sm:shadow-[0_24px_60px_rgba(120,50,0,0.22)]"
+        className="pas-login-enter relative z-20 flex flex-1 flex-col sm:w-full sm:max-w-[448px] sm:flex-none sm:overflow-hidden sm:rounded-[28px] sm:bg-white sm:shadow-[0_24px_60px_rgba(120,50,0,0.22)]"
       >
-        <div className="hidden sm:block">
-          <AuthCreativeStage />
-        </div>
+        <AuthCreativeStage />
 
-        <div className="flex flex-1 flex-col gap-5 px-6 pb-8 pt-7 sm:px-8 sm:pb-6 sm:pt-1">
+        <div className="flex flex-1 flex-col gap-5 rounded-t-[28px] bg-white px-6 pb-8 pt-7 shadow-[0_-10px_30px_rgba(120,50,0,0.12)] sm:rounded-none sm:px-8 sm:pb-6 sm:pt-1 sm:shadow-none">
           <div className="text-center">
             <h1 className="text-[26px] font-extrabold leading-[1.15] tracking-[-0.02em] text-ink sm:text-[30px]">
               Atur Ulang Kata Sandi

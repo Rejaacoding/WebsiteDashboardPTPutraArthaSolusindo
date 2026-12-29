@@ -104,11 +104,13 @@ function FullScreenLoading({ label }: { label: string }) {
 }
 
 export default function App() {
-  const [user, setUser] = useState<UserProfile | null>(() =>
-    getStoredUser<UserProfile>()
-  );
+  const [user, setUser] = useState<UserProfile | null>(() => {
+    if (!getStoredToken()) return null;
+    return getStoredUser<UserProfile>();
+  });
+  // Render shell secara optimistik bila token + profil lokal tersedia; validasi /api/auth/me tetap jalan di background (fail-closed jika 401).
   const [checkingSession, setCheckingSession] = useState<boolean>(
-    Boolean(getStoredToken())
+    () => Boolean(getStoredToken()) && !getStoredUser<UserProfile>()
   );
   const mountedRef = useRef(true);
 

@@ -745,7 +745,7 @@ export function KalenderTimPage() {
                         isSelectedDay
                           ? "bg-pr/15 ring-1 ring-inset ring-pr"
                           : !isCurrentMonth
-                            ? "bg-soft/45 opacity-60"
+                            ? "bg-field text-out-month"
                             : "bg-card hover:bg-soft/25"
                       }`}
                     >
@@ -763,7 +763,7 @@ export function KalenderTimPage() {
                               ? "bg-pr text-ink"
                               : isCurrentMonth
                                 ? "text-ink"
-                                : "text-muted"
+                                : "text-out-month"
                           }`}
                         >
                           {dt.getUTCDate() === 1
@@ -792,10 +792,10 @@ export function KalenderTimPage() {
                               className="flex w-full cursor-pointer items-center justify-between gap-1 rounded-[6px] border-l-[3px] px-1.5 py-1 text-left transition hover:brightness-95"
                             >
                               <div className="min-w-0 flex-1">
-                                <p className="truncate text-[10.5px] font-extrabold leading-tight">
+                                <p className="break-words text-[10.5px] font-extrabold leading-tight">
                                   {sch.title}
                                 </p>
-                                <p className="truncate text-[9.5px] font-semibold leading-tight opacity-85">
+                                <p className="mt-0.5 break-words text-[9.5px] font-semibold leading-tight opacity-85">
                                   {formatTimeWIB(sch.planned_start)}-{formatTimeWIB(sch.planned_end)} WIB
                                 </p>
                               </div>
@@ -1103,7 +1103,7 @@ export function KalenderTimPage() {
                 type="button"
                 aria-label="Tutup rincian tanggal"
                 onClick={() => setDayBubble(null)}
-                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-soft hover:text-ink"
+                className="-mr-2 -mt-1.5 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-soft hover:text-ink"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>

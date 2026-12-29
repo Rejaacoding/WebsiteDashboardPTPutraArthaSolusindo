@@ -580,10 +580,10 @@ export function AjukanKlaimPage() {
                 className="flex flex-col items-center justify-center bg-field px-5 py-10 text-center"
               >
                 <img
-                  src="/brand/maskotpanik-v2.png"
+                  src="/brand/maskotpanik-v4.webp"
                   alt="Ilustrasi item biaya dikunci"
-                  width={128}
-                  height={128}
+                  width={296}
+                  height={283}
                   className="mx-auto h-auto w-[124px] object-contain"
                 />
                 <h3 className="mt-3 text-[16px] font-extrabold text-ink">

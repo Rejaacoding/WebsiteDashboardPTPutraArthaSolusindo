@@ -20,7 +20,11 @@ const router = Router();
  *       201:
  *         description: Berkas tersimpan di bucket privat
  */
-router.post("/upload", authenticateToken, async (req: AuthRequest, res) => {
+router.post(
+  "/upload",
+  (req, res, next) =>
+    (req as AuthRequest).user ? next() : authenticateToken(req as AuthRequest, res, next),
+  async (req: AuthRequest, res) => {
   try {
     const result = await uploadPrivateFile({
       userId: req.user!.id,

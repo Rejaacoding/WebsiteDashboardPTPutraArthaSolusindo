@@ -6,7 +6,10 @@ export type PrivateFolder = "reports" | "receipts" | "transfers";
 const SIGNED_URL_MEMORY_TTL_MS = 5 * 60 * 1000;
 const MAX_SIGNED_URL_CACHE_ENTRIES = 200;
 const IMAGE_COMPRESS_THRESHOLD_BYTES = 400 * 1024;
+const IMAGE_TARGET_DATAURL_CHARS = 950 * 1024; // ~700 KB biner dalam base64 agar ringan di jaringan mobile
 const IMAGE_MAX_DIMENSION = 1600;
+const IMAGE_FALLBACK_DIMENSION = 1280;
+const IMAGE_QUALITY_STEPS = [0.82, 0.72, 0.62];
 
 interface CachedUrlEntry {
   url: string;
@@ -83,29 +86,50 @@ async function optimizeImageDataUrl(
     });
 
     const maxSide = Math.max(img.naturalWidth, img.naturalHeight);
-    const scale = maxSide > IMAGE_MAX_DIMENSION ? IMAGE_MAX_DIMENSION / maxSide : 1;
-    const targetW = Math.max(1, Math.round(img.naturalWidth * scale));
-    const targetH = Math.max(1, Math.round(img.naturalHeight * scale));
-
-    const canvas = document.createElement("canvas");
-    canvas.width = targetW;
-    canvas.height = targetH;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return fallback();
-
-    ctx.drawImage(img, 0, 0, targetW, targetH);
-
     const outputMime = file.type === "image/webp" ? "image/webp" : "image/jpeg";
-    const optimizedDataUrl = canvas.toDataURL(outputMime, 0.82);
+    const dimensionSteps =
+      maxSide > IMAGE_FALLBACK_DIMENSION
+        ? [IMAGE_MAX_DIMENSION, IMAGE_FALLBACK_DIMENSION]
+        : [IMAGE_MAX_DIMENSION];
 
-    if (!optimizedDataUrl || optimizedDataUrl.length >= rawDataUrl.length) {
+    let bestDataUrl = rawDataUrl;
+
+    for (const maxDim of dimensionSteps) {
+      const scale = maxSide > maxDim ? maxDim / maxSide : 1;
+      const targetW = Math.max(1, Math.round(img.naturalWidth * scale));
+      const targetH = Math.max(1, Math.round(img.naturalHeight * scale));
+
+      const canvas = document.createElement("canvas");
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return fallback();
+
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+
+      for (const quality of IMAGE_QUALITY_STEPS) {
+        const candidate = canvas.toDataURL(outputMime, quality);
+        if (candidate && candidate.length < bestDataUrl.length) {
+          bestDataUrl = candidate;
+        }
+        if (bestDataUrl.length <= IMAGE_TARGET_DATAURL_CHARS) {
+          break;
+        }
+      }
+
+      if (bestDataUrl.length <= IMAGE_TARGET_DATAURL_CHARS) {
+        break;
+      }
+    }
+
+    if (!bestDataUrl || bestDataUrl.length >= rawDataUrl.length) {
       return { dataUrl: rawDataUrl, mimeType: file.type, filename: file.name };
     }
 
     const baseName = file.name.replace(/\.[^.]+$/, "");
     const ext = outputMime === "image/webp" ? "webp" : "jpg";
     return {
-      dataUrl: optimizedDataUrl,
+      dataUrl: bestDataUrl,
       mimeType: outputMime,
       filename: `${baseName}.${ext}`,
     };

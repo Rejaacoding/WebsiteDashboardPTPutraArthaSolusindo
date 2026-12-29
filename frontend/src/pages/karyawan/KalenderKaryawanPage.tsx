@@ -1173,7 +1173,7 @@ export function KalenderKaryawanPage() {
                           isSelectedDay
                             ? "bg-pr/15 ring-1 ring-inset ring-pr"
                             : !cell.inMonth
-                              ? "bg-soft/45 opacity-60"
+                              ? "bg-field text-out-month"
                               : "bg-card hover:bg-soft/25"
                         }`}
                       >
@@ -1191,7 +1191,7 @@ export function KalenderKaryawanPage() {
                                 ? "bg-pr text-ink"
                                 : cell.inMonth
                                   ? "text-ink"
-                                  : "text-muted"
+                                  : "text-out-month"
                             }`}
                           >
                             {cell.day}
@@ -1435,7 +1435,7 @@ export function KalenderKaryawanPage() {
                 type="button"
                 aria-label="Tutup rincian tanggal"
                 onClick={() => setDayBubble(null)}
-                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-soft hover:text-ink"
+                className="-mr-2 -mt-1.5 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-soft hover:text-ink"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>

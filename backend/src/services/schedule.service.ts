@@ -291,7 +291,14 @@ export async function listSchedules(
   const storageApi = (supabase as unknown as {
     storage?: {
       from: (bucket: string) => {
-        createSignedUrl: (
+        createSignedUrls?: (
+          paths: string[],
+          expiresIn: number
+        ) => Promise<{
+          data: Array<{ path?: string | null; signedUrl?: string | null; error?: string | null }> | null;
+          error: unknown;
+        }>;
+        createSignedUrl?: (
           path: string,
           expiresIn: number
         ) => Promise<{ data: { signedUrl?: string } | null; error: unknown }>;
@@ -300,18 +307,41 @@ export async function listSchedules(
   }).storage;
 
   if (storageApi && profileIds.size > 0) {
-    await Promise.all(
-      Array.from(profileIds).map(async (pid) => {
-        try {
-          const { data: signed, error: signErr } = await storageApi
-            .from("receipts-and-reports")
-            .createSignedUrl(`avatars/${pid}.jpg`, 60 * 60 * 24);
-          avatarUrlMap.set(pid, !signErr && signed?.signedUrl ? signed.signedUrl : null);
-        } catch {
-          avatarUrlMap.set(pid, null);
+    const uniqueIds = Array.from(profileIds);
+    const bucketClient = storageApi.from("receipts-and-reports");
+    if (typeof bucketClient.createSignedUrls === "function") {
+      try {
+        const avatarPaths = uniqueIds.map((pid) => `avatars/${pid}.jpg`);
+        const { data: signedList, error: signErr } = await bucketClient.createSignedUrls(
+          avatarPaths,
+          60 * 60 * 24
+        );
+        if (!signErr && Array.isArray(signedList)) {
+          signedList.forEach((item, idx) => {
+            const pid = uniqueIds[idx];
+            if (pid) {
+              avatarUrlMap.set(pid, item?.signedUrl && !item?.error ? item.signedUrl : null);
+            }
+          });
         }
-      })
-    );
+      } catch {
+        // Abaikan jika layanan signed URL avatar sedang tidak tersedia; jadwal tetap tampil dengan avatar fallback.
+      }
+    } else if (typeof bucketClient.createSignedUrl === "function") {
+      await Promise.all(
+        uniqueIds.map(async (pid) => {
+          try {
+            const { data: signed, error: signErr } = await bucketClient.createSignedUrl!(
+              `avatars/${pid}.jpg`,
+              60 * 60 * 24
+            );
+            avatarUrlMap.set(pid, !signErr && signed?.signedUrl ? signed.signedUrl : null);
+          } catch {
+            avatarUrlMap.set(pid, null);
+          }
+        })
+      );
+    }
   }
 
   const rows = visibleData.map((row) => {

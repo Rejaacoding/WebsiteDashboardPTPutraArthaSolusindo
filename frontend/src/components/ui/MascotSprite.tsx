@@ -32,7 +32,7 @@ export function MascotSprite({
       aria-hidden="true"
       className={`inline-block shrink-0 bg-no-repeat ${animate ? "pas-bob" : ""} ${SIZE_CLASSES[size]} ${className}`.trim()}
       style={{
-        backgroundImage: "url('/brand/mascot-sprite.png')",
+        backgroundImage: "url('/brand/mascot-sprite-v4.webp')",
         backgroundSize: "700% 100%",
         backgroundPosition: FRAME_POSITIONS[frame],
       }}

@@ -20,6 +20,7 @@ design-maskot*
 .agents/
 skills-lock.json
 cypress.env.json
+cypress/screenshots/
 
 threat-model/
 

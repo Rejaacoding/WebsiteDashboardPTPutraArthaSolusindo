@@ -33,10 +33,10 @@ export function PanicAlertModal({
     >
       <div className="pas-pop-modal py-2 text-center">
         <img
-          src="/brand/maskotpanik-v2.png"
+          src="/brand/maskotpanik-v4.webp"
           alt="Ilustrasi peringatan"
-          width={148}
-          height={148}
+          width={296}
+          height={283}
           className="mx-auto h-auto w-[144px] object-contain"
         />
         <div className="mt-2 text-[15px] leading-relaxed text-muted">

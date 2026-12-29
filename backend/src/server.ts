@@ -5,6 +5,7 @@ import dotenv from "dotenv";
 import pino from "pino";
 import { swaggerSpec } from "./config/swagger";
 import { supabase } from "./config/supabase";
+import { authenticateToken, type AuthRequest } from "./middlewares/auth.middleware";
 import authRoutes from "./routes/auth.routes";
 import scheduleRoutes from "./routes/schedule.routes";
 import reportRoutes from "./routes/report.routes";
@@ -77,7 +78,37 @@ const corsOptions: cors.CorsOptions = {
 };
 
 app.use(cors(corsOptions));
-app.use(express.json({ limit: "1mb" }));
+
+const jsonDefaultParser = express.json({ limit: "1mb" });
+const jsonAvatarParser = express.json({ limit: "2mb" });
+const jsonStorageUploadParser = express.json({ limit: "4.5mb" });
+
+app.use((req, res, next) => {
+  if (req.method === "POST") {
+    const cleanPath = req.path.replace(/\/+$/, "");
+    if (cleanPath === "/api/storage/upload") {
+      void authenticateToken(req as AuthRequest, res, (err?: unknown) => {
+        if (err) {
+          next(err);
+          return;
+        }
+        jsonStorageUploadParser(req, res, next);
+      });
+      return;
+    }
+    if (cleanPath === "/api/auth/avatar") {
+      void authenticateToken(req as AuthRequest, res, (err?: unknown) => {
+        if (err) {
+          next(err);
+          return;
+        }
+        jsonAvatarParser(req, res, next);
+      });
+      return;
+    }
+  }
+  jsonDefaultParser(req, res, next);
+});
 
 app.use((req, res, next) => {
   const start = Date.now();

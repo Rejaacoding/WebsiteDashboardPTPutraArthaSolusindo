@@ -34,6 +34,11 @@ Hasil audit keamanan eksternal (ImmuniWeb & DDoS Resilience) dan Threat Modeling
   - Batas per `IP`: maks **150 gagal / 15 menit** (agar < 100 karyawan di balik 1 IP NAT kantor tidak terblokir saat login pagi hari maupun saat polling API 45 detik).
 - **Batasan yang didokumentasikan:** Penyimpanan hitungan memakai `Map` **in-memory per instance Vercel Serverless Function**. Counter akan ter-reset saat *cold start* dan tidak disinkronkan antar-instance paralel jika Vercel menjalankan lebih dari 1 instance bersamaan. Keputusan migrasi ke shared store (mis. Upstash Redis) atau aturan edge Vercel Firewall akan dievaluasi hanya bila terbukti diperlukan dari hasil uji beban staging atau pemantauan produksi.
 
+### 4. Custom Backend Auth pada `public.profiles` (Tab `auth.users` Supabase Sengaja Kosong)
+- Sistem autentikasi menggunakan **Custom Backend Auth** berbasis tabel `public.profiles` (`bcryptjs` 12 rounds + JWT `HS256` 24 jam + klaim `pwd_fp`) yang diakses hanya oleh backend melalui `service_role` key, bukan Supabase Auth (`auth.users`).
+- Oleh karena itu, tab **Authentication -> Users (`auth.users`)** di Dashboard Supabase **sengaja dibiarkan kosong** dan tidak perlu diisi akun operasional.
+- **Rekomendasi pengerasan operasional Supabase:** Matikan opsi **Allow new users to sign up** pada *Authentication -> Sign In / Providers* di Dashboard Supabase agar permukaan registrasi publik Supabase Auth tetap tertutup.
+
 ## Consequences
 - Seluruh sesi lama langsung tidak berlaku (`401`) begitu pengguna mengganti kata sandi, sementara sesi aktif yang melakukan perubahan menerima token rotasi baru secara mulus.
 - Tidak ada ketergantungan infrastruktur baru maupun perubahan kontrak API frontend/backend pada fase pra-UAT.

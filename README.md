@@ -14,35 +14,36 @@ Aplikasi dashboard manajemen operasional internal berbasis web untuk **PT Putra 
 
 - **Frontend Produksi:** https://kantorptpas.vercel.app
 - **Backend API Produksi (Region `sin1` Singapura):** https://backendkantorptpas.vercel.app
-- **Dokumentasi Swagger Interaktif:** https://backendkantorptpas.vercel.app/api-docs
+- **Dokumentasi Swagger Interaktif:** Nonaktif secara default di produksi (`ENABLE_SWAGGER=true` khusus non-produksi)
 - **Spesifikasi Impor Postman:** `docs/postman/openapi-spec.json`
 
 ## Stack Teknologi dan Struktur Repositori
 
-- **Frontend (`frontend/`):** React, TypeScript, Vite v8, Tailwind CSS, React Router DOM, Lucide React, dengan pemecahan bundel per rute (`React.lazy`).
-- **Backend (`backend/`):** Node.js, Express, TypeScript, JWT (sesi 7 hari), validasi *magic bytes* berkas privat, rate limiting login, dan Vitest untuk pengujian unit.
-- **Data & Penyimpanan:** Supabase PostgreSQL beserta bucket privat `receipts-and-reports` dan `transfer-proofs` (diakses via Signed URL sementara).
+- **Frontend (`frontend/`):** React, TypeScript, Vite v8, Tailwind CSS, React Router DOM, Lucide React, dengan pemecahan bundel per rute (`React.lazy`), polling API backend 45 detik (tanpa `@supabase/supabase-js`), aset brand WebP, dan font lokal self-hosted `Plus Jakarta Sans` (`.woff2`).
+- **Backend (`backend/`):** Node.js, Express 5, TypeScript, Custom Backend Auth di `public.profiles` (`bcryptjs` 12 rounds + JWT `HS256` 24 jam + revokasi `pwd_fp`), pre-parse `authenticateToken` untuk unggahan besar, validasi *magic bytes* berkas privat, rate limiting login gagal-saja ramah NAT kantor, dan Vitest untuk pengujian unit.
+- **Data & Penyimpanan:** Supabase PostgreSQL (RLS aktif 9/9 tabel, 0 policy `anon`, `auth.users` sengaja dikosongkan) beserta bucket privat `receipts-and-reports` dan `transfer-proofs` (diakses via Signed URL sementara).
 - **Dokumentasi (`docs/`):**
-  - `docs/decisions/` — Catatan keputusan arsitektur (`ADR-001` hingga `ADR-004`).
-  - `docs/postman/` — Berkas `openapi-spec.json` untuk impor langsung ke Postman.
-  - `docs/qa/` — Daftar skenario pengujian QA operasional non-cuti.
-  - `docs/specs/` — Spesifikasi tampilan antarmuka.
+  - `docs/adr/` - Catatan keputusan arsitektur sesi & keamanan (`ADR-005`).
+  - `docs/decisions/` - Catatan keputusan arsitektur (`ADR-001` hingga `ADR-004`).
+  - `docs/plans/` - Dokumen rencana optimasi performa Fase 3.
+  - `docs/postman/` - Berkas `openapi-spec.json` untuk impor langsung ke Postman.
+  - `docs/qa/` - Daftar skenario pengujian QA operasional non-cuti.
+  - `docs/specs/` - Spesifikasi tampilan antarmuka.
 - **Otomasi (`.github/workflows/`):** Pemeriksaan tipe TypeScript, kompilasi produksi, dan pengujian unit otomatis pada setiap pembaruan.
 
-## Status Verifikasi Kualitas & Keamanan
+## Status Verifikasi Kualitas & Keamanan (Lokal Pra-Deploy)
 
 | Pengujian / Pemeriksaan | Hasil Terukur |
 | :--- | :--- |
-| Build Produksi (`npm run build`) | Lulus 0 error (`tsc` backend + `tsc -b && vite build` frontend) |
-| Unit Test Backend (`npm run test:coverage`) | **54/54 lulus**, cakupan baris kode **76,27%** (`schedule.service.ts` 91,85%, `claim.service.ts` 91,6%, `storage.service.ts` 88,13%) |
-| Pengujian E2E Produksi (`npm run verify:e2e`) | **8/8 alur operasional non-cuti lulus** (Login, upload privat & Signed URL, Jadwal, W4-W5, Klaim W6-W9, Transfer W10 & kunci mutasi, Ringkasan Direktur) |
-| Audit Dependensi Frontend (`npm --prefix frontend audit --omit=dev`) | **0 kerentanan** |
-| Keamanan Header HTTP (`frontend/vercel.json`) | **6/6 header aktif**: `Strict-Transport-Security`, `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, ditambah `X-Robots-Tag: noindex, nofollow` |
-| Bundel Awal Frontend | Turun dari 576,14 kB (146,09 kB gzip) menjadi ~284 kB (~90 kB gzip) |
+| Build Produksi (`backend` & `frontend`) | Lulus 0 error (`tsc` backend + `tsc -b && vite build` frontend) |
+| Unit Test Backend (`npm --prefix backend exec -- vitest run`) | **12/12 file tes, 92/92 lulus** (termasuk security hardening, pre-parse upload limit, batch `createSignedUrls`, dan CLI admin `manage-user.cjs`) |
+| Audit Dependensi Frontend (`npm --prefix frontend audit --omit=dev`) | **0 kerentanan** (`@supabase/supabase-js` telah dihapus) |
+| Keamanan Header HTTP (`frontend/vercel.json`) | `Strict-Transport-Security`, `Content-Security-Policy` (tanpa `supabase.co` di `connect-src` & tanpa Google Fonts), `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy: same-origin`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `X-Robots-Tag: noindex, nofollow` |
+| Aset Brand UI & Font Login | 7 aset brand turun **1.431,0 KiB -> 150,6 KiB (-89,5%)**; maskot login **321,8 KiB -> 22,0 KiB**; font lokal `.woff2` **26,7 KiB** (0 request eksternal) |
 
 ## Daftar Akun Terdaftar
 
-Kata sandi akun uji tersedia langsung pada dropdown **Akun Simulasi Pengembangan** di halaman masuk aplikasi dan tidak disimpan di repositori.
+Kata sandi tidak disimpan di repositori. Pembuatan akun baru dan reset kata sandi dilakukan oleh Admin IT melalui CLI `backend/scripts/manage-user.cjs` (lihat Panduan Administrator di bawah).
 
 | Email | Peran | Jabatan |
 | :--- | :--- | :--- |
@@ -60,55 +61,71 @@ Kata sandi akun uji tersedia langsung pada dropdown **Akun Simulasi Pengembangan
 | :--- | :--- |
 | `npm run dev:backend` | Menjalankan server backend secara lokal |
 | `npm run dev:frontend` | Menjalankan antarmuka frontend secara lokal |
-| `npm run test` | Menjalankan seluruh 54 pengujian unit backend |
-| `npm run test:coverage` | Menjalankan pengujian unit beserta laporan cakupan kode |
-| `npm run build` | Memeriksa tipe data TypeScript dan membangun bundel produksi backend serta frontend |
-| `npm run verify:e2e` | Menguji 8 alur operasional utama langsung pada server produksi |
-| `npm run audit:prod` | Memeriksa keamanan dependensi produksi backend dan frontend |
+| `npm --prefix backend exec -- vitest run` | Menjalankan seluruh pengujian unit backend |
+| `npm --prefix backend run build` | Memeriksa tipe dan kompilasi TypeScript backend |
+| `npm --prefix frontend run build` | Memeriksa tipe dan membangun bundel produksi frontend |
+| `npm --prefix backend run admin:user -- create ...` | Menambah akun karyawan/direktur baru (prompt sandi tersembunyi) |
+| `npm --prefix backend run admin:user -- reset-password --email ...` | Reset kata sandi akun & cabut seluruh sesi lama otomatis |
+
+## Ringkasan Hardening Keamanan (Fase 2) & Optimasi Performa (Fase 3)
+
+### Keamanan Autentikasi, Isolasi Data, & API (Fase 2)
+- **Custom Backend Auth (`public.profiles`):** Verifikasi sandi memakai `bcryptjs` (12 rounds), JWT `HS256` berumur **24 jam** dengan klaim `pwd_fp` (fail-closed `401`/`503`, perbandingan `crypto.timingSafeEqual`). Perubahan sandi (`PATCH /api/auth/profile` wajib `current_password` & min. 8 karakter) otomatis mencabut seluruh token lama.
+- **Rate Limiter Login Ramah NAT Kantor:** Hanya menghitung percobaan login gagal (`10` gagal/15 menit per IP+email, `150` gagal/15 menit per IP); login sukses dan polling API tidak dihitung.
+- **Privasi Klaim & Storage:** Signed URL `transfer-proofs` dikunci hanya untuk Direktur atau karyawan `recipient_profile_id`; `listClaims` meredaksi `bank_account_number` milik pengguna lain untuk role `karyawan`; validasi path eksak tanpa fallback `basename`.
+- **Pre-Parse `authenticateToken` untuk Unggahan Besar:** `backend/src/server.ts` memverifikasi JWT + `pwd_fp` sebelum body parser `4.5mb` (`POST /api/storage/upload`) dan `2mb` (`POST /api/auth/avatar`) tanpa query DB ganda, sementara seluruh endpoint lain dibatasi `1mb`.
+- **Pengerasan Server & Supabase:** `/api/leaves` mengembalikan `410 Gone` (modul Cuti ditunda), Swagger nonaktif default di produksi, CORS tanpa wildcard `*`, error `500` disanitasi, Pino meredaksi field sensitif (`authorization`, `cookie`, `password`, `password_hash`, `token`), RLS aktif pada 9/9 tabel (`0` policy `anon`), publikasi `supabase_realtime` dikosongkan, dan `cleanup_qa_verify_records()` dicabut dari `PUBLIC`/`anon`/`authenticated`.
+
+### Optimasi Initial Load, Polling 45 Detik, & WCAG 2.2 AA (Fase 3)
+- **Initial Load Login (CRP):** Konversi 6 aset brand aktif ke WebP @2x & hapus dead asset `fox-logo.png` (`1.431,0 KiB -> 150,6 KiB`, `-89,5%`), 1x render `<AuthCreativeStage>` responsif dengan URL preload identik (`maskotloginpage-v4.webp` `22,0 KiB`), `H1` langsung terlihat di frame pertama (`transform`-only tanpa `opacity: 0`), serta self-host variable font `Plus Jakarta Sans` Latin `.woff2` (`26,7 KiB`, 0 request Google Fonts).
+- **Pasca-Login, Polling, & Backend N+1:** Penggantian Supabase Realtime `anon` menjadi polling API backend **45 detik** (berhenti otomatis saat tab tidak aktif & bersih saat unmount/logout), render shell optimistik di `App.tsx` (tetap fail-closed via `/api/auth/me`), `sw.js` minimal tanpa `fetch` passthrough (menjaga `PwaInstallBanner`), cache `immutable` & `CORP: same-origin` di `frontend/vercel.json`, serta penggantian N+1 `createSignedUrl` menjadi 1x batch `createSignedUrls` pada `listSchedules()`.
+- **UI/UX & WCAG 2.2 AA:** Wrapping `break-words` di Kalender Tim (tanpa `truncate`), warna solid `--out-month` untuk sel luar bulan, target sentuh minimal `44x44px` pada tombol tutup popover & `PwaInstallBanner`, serta kompresi gambar iteratif di `frontend/src/lib/storage.ts`.
+
+### Perintah Uji Staging (`Cypress E2E` & `Grafana k6`)
+Khusus dijalankan terhadap lingkungan **staging terpisah** (dilarang keras menembak domain atau Supabase produksi):
+```powershell
+# Cypress E2E (pastikan backend/.env & cypress.env.json memakai lingkungan staging terpisah)
+$env:CYPRESS_BASE_URL = "http://localhost:5173"
+npx cypress run --spec cypress/e2e/operasional-ptpas.cy.js
+
+# Grafana k6 - profil operasional (10 -> 50 -> 100 -> 150 VU)
+k6 run -e K6_API_BASE=http://localhost:5000 -e K6_EMAIL=staging@pas.local -e K6_PASSWORD="<SANDI_STAGING>" tests/load/load-test.js
+
+# Grafana k6 - profil kapasitas puncak (10 -> 50 -> 100 -> 250 -> 500 VU)
+k6 run -e CAPACITY_MODE=500 -e K6_API_BASE=http://localhost:5000 -e K6_EMAIL=staging@pas.local -e K6_PASSWORD="<SANDI_STAGING>" tests/load/load-test.js
+```
+*(Skrip `tests/load/load-test.js` memiliki safety guard bawaan yang menolak host produksi.)*
+
+## Panduan Administrator (Tambah Akun & Reset Sandi)
+
+Sistem memakai Custom Backend Auth di tabel `public.profiles` (tab **Authentication -> Users** di Supabase sengaja dibiarkan kosong; disarankan menonaktifkan *Allow new users to sign up* di Dashboard Supabase). Admin IT dapat mengelola akun lewat skrip CLI `backend/scripts/manage-user.cjs` (membutuhkan `SUPABASE_URL` dan `SUPABASE_SERVICE_ROLE_KEY` pada `backend/.env`):
+
+### 1. Tambah Akun Karyawan / Direktur Baru (PowerShell)
+```powershell
+npm --prefix backend run admin:user -- create --email "nama@pas.local" --name "Nama Lengkap" --role karyawan --jabatan "Teknisi Lapangan"
+```
+- Nilai `--role` yang valid sesuai skema: `karyawan` atau `direktur`.
+- Email otomatis dinormalisasi (`trim().toLowerCase()`).
+- Kata sandi awal (minimal 8 karakter) diminta lewat **prompt interaktif tersembunyi** (flag `--password` ditolak oleh skrip agar sandi tidak terekam di riwayat PowerShell `PSReadLine`).
+
+### 2. Reset Kata Sandi Akun (Lupa Password) (PowerShell)
+```powershell
+npm --prefix backend run admin:user -- reset-password --email "nama@pas.local"
+```
+- Masukkan kata sandi baru (minimal 8 karakter) dan konfirmasi pada prompt tersembunyi.
+- **Pencabutan Sesi Otomatis (`pwd_fp`):** Memperbarui `password_hash` otomatis mengubah sidik jari `pwd_fp` di database, sehingga seluruh token JWT lama akun tersebut langsung ditolak (`401`) dan pengguna wajib masuk ulang.
+
+### 3. Cadangan SQL Darurat di Supabase SQL Editor (`pgcrypto`)
+Backend memverifikasi kata sandi memakai `bcryptjs` (cost `12`, regex `/^\$2[aby]\$\d{2}\$/`), yang kompatibel penuh dengan `crypt(..., gen_salt('bf', 12))` dari ekstensi `pgcrypto` PostgreSQL:
+```sql
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+-- Reset sandi darurat (otomatis mencabut seluruh sesi lama via perubahan pwd_fp):
+UPDATE public.profiles
+SET password_hash = crypt('GantiSandiBaruMin8Karakter', gen_salt('bf', 12))
+WHERE email = LOWER(TRIM('nama@pas.local'));
+```
 
 ## Riwayat Perubahan
 
 Lihat catatan rilis lengkap per versi pada [`CHANGELOG.md`](CHANGELOG.md).
-
-## Pembaruan v1.2.1 (Operasional & UI/UX Produksi)
-
-- **Aturan Ketat Jadwal & Laporan (WIB):** Menolak pengajuan jadwal tanggal lampau (*anti-backdate* WIB), mengunci tombol `Tandai pekerjaan selesai` (W4) hingga jam `planned_end` tercapai, mengunci `Work Report` hingga pekerjaan selesai, serta menambahkan konfirmasi saat mengajukan jadwal di hari libur (Sabtu/Minggu).
-- **Halaman Masuk Produksi:** Desain ilustrasi maskot terpusat untuk desktop dan mobile dengan identitas 2 baris `PT PUTRA ARTHA / SOLUSINDO` serta menghapus panel akun simulasi.
-- **Dashboard, Kalender, & Notifikasi Rekan Kerja:** Kartu `Tugas hari ini` dengan centang otomatis untuk pekerjaan selesai, tautan `Lihat semua` ke tab `Agenda`, jam WIB real-time, empty-state global `Tidak ada jadwal` di Kalender Tim, serta notifikasi & pop-up ajakan rekan kerja khusus karyawan.
-- **Form Laporan Kerja & Pengajuan Jadwal:** Flowchart horizontal penuh `Setelah dikirim` (1-2-3 seimbang kiri-tengah-kanan), area unggah `Foto dokumentasi` adaptif (penuh saat kosong, kompak setelah terunggah), dan kartu `Berita acara` sejajar `Kendala`.
-- **Navigasi Mobile & Profil Lengkap:** Bottom navigation *Minimal Clean* (ikon rumah untuk Beranda, header tetap `PT PUTRA ARTHA SOLUSINDO`), pop-up akun mobile bersih, pop-up tombol `Lainnya` terpisah untuk Direktur, rute profil lengkap Direktur (`/direktur/profil`), serta avatar maskot sesuai peran + unggah foto profil custom.
-
-## Audit Kesiapan Operasional & Review Teknis
-
-- **Build & Unit Test:** `npm run build` (0 error) dan `npm run test:coverage` (**56/56 lulus** pada 7 file uji; layanan inti jadwal, klaim, storage, dan middleware di atas 85%).
-- **Verifikasi E2E Produksi:** `npm run verify:e2e` lulus **8/8 alur non-cuti** di `https://kantorptpas.vercel.app` (autentikasi, upload privat + validasi magic bytes + signed URL, siklus jadwal W2, W4-W5 work report, klaim multi-item W6-W10, hingga ringkasan eksekutif Direktur).
-- **Keamanan & Performa:** 6/6 Security Headers aktif di frontend produksi, 0 kerentanan pada frontend, 0 kerentanan high/critical pada backend (3 temuan moderate *non-reachable* pada `swagger-jsdoc` didokumentasikan tanpa `--force`), serta ukuran bundle utama **90.66 KB gzip** dengan *route-level code splitting*.
-- **Kerapian Repositori:** Folder tooling lokal (`.agents/`, `skills-lock.json`), folder aset mentah, serta `coverage/` di-ignore; artifact `swagger.d.ts.map` dan gambar mentah 1.9 MB yang tidak terpakai telah dibersihkan; seluruh endpoint termasuk `/api/auth/avatar` terdokumentasi di `/api-docs`.
-- **Jalur Multi-Hari Terpadu & Grid Bersih Kalender Kerja (KalenderKaryawanPage):** Menghapus blok latar oranye transparan pada kolom hari ini serta garis merah indikator jam, menggabungkan jadwal lebih dari 1 hari ke dalam jalur *spanning* utuh bertingkat di bawah header hari, dan merapikan tipografi kartu jadwal harian berdampingan agar bebas pemotongan.
-- **Kalender 24 Jam, Kalender Rekan Kerja, Notifikasi Modern, & Status Aktivitas:** Memperluas Kalender Kerja Karyawan menjadi 24 jam penuh (6:00-06:00 WIB) dengan jalur *Lanjut hari* anti-tumpuk, menambahkan pemilih Kalender Rekan Kerja serta penahanan keras bentrok (409 Conflict) berbasis PanicAlertModal (/brand/maskotpanik-v2.png) dengan aksi hubungi rekan, menyeragamkan kunci Work Report dikunci (desktop & mobile), menghadirkan modal Status Aktivitas di Profil & Sidebar, mengunci sidebar desktop (lg:fixed), serta menerapkan notifikasi pop-up modern (top-banner geser di mobile, pojok kanan atas ala macOS di desktop, auto-dismiss 6 detik) untuk seluruh akun Karyawan dan Direktur.
-- **Pembaruan Operasional Kantor (Profil Global, Work Report 2 Jam, Klaim Bersama, & Notifikasi Lintas Peran):**
-  - **Profil & Avatar Global:** Menambahkan endpoint batch `GET /api/auth/avatars` (OpenAPI) dan cache global (`avatar.ts`, `UserAvatar.tsx`, `AppShell.tsx`) agar foto profil sinkron lintas akun/halaman, serta merapikan kartu profil dengan menu pop-up ala WhatsApp (`Lihat foto`, `Unggah foto`, `Hapus foto`) dan modal pratinjau penuh.
-  - **Work Report Anti-Duplikat & Batas 2 Jam:** Menerapkan `autoInvalidateOverdueReports()` untuk mengunci otomatis laporan lewat 2 jam ke status `invalid` di sisi Direktur, respon `409` anti-duplikat lengkap dengan nama pengirim (`submitted_by_name`) dan pop-up rubah jempol (`m24`), visibilitas riwayat & daftar **Tim kontributor** untuk seluruh rekan kerja, mode grid thumbnail `compact` untuk foto >1, serta pengingat Browser Notification.
-  - **Klaim Bersama Anti-Bawa-Kabur:** Mewajibkan ACC Work Report (`reviewed`) sebelum klaim jadwal kerja (dikecualikan untuk Pengeluaran umum) dengan `PanicAlertModal` dan kartu item terkunci, sidik jari struk `SHA-256` di sisi server, aturan `1 Jadwal = 1 Klaim Aktif`, pilihan `Dibayar oleh` per item, pecahan transfer per karyawan, tombol konfirmasi `Sesuai / Sanggah` (`PATCH /api/claims/:id/confirm`), penanda anomali `Diklaim Penuh oleh 1 Orang`, serta **Rekap Akumulasi Siap Transfer per Karyawan** di sisi Direktur.
-  - **Notifikasi Lintas Peran & Pengujian:** Melengkapi 9 skenario notifikasi Karyawan (termasuk pemuatan `/api/reports` di `AppShell`) dan 5 skenario Direktur, menambahkan 4 unit test `detectClaimAnomaly` (total 60 unit test backend) serta suite verifikasi 14 skenario notifikasi (`notifications.test.ts`).
-- **Pembaruan Operasional Kantor (Avatar Global, Work Report 2 Jam, Klaim Bersama, Notifikasi, & Persistensi Aktivitas):**
-  - **Profil & Avatar Global:** Endpoint batch `GET /api/auth/avatars` (OpenAPI) + cache global (`avatar.ts`, `UserAvatar.tsx`, `AppShell.tsx`), judul halaman profil diperbarui menjadi `Edit Profile & Rekening`, serta menu foto profil ala WhatsApp (`Lihat foto`, `Unggah foto`, `Hapus foto`) dengan modal pratinjau penuh.
-  - **Work Report Anti-Duplikat & Batas 2 Jam:** Evaluasi otomatis `autoInvalidateOverdueReports()` ke status `invalid` bila lewat 2 jam tanpa tindakan, pop-up anti-duplikat (`m24`) + sinkronisasi riwayat & **Tim kontributor** lintas rekan, grid foto `compact` untuk >1 foto, dan pengingat Browser Notification.
-  - **Klaim Bersama Anti-Bawa-Kabur:** Kunci klaim jadwal kerja bila Work Report belum ACC Direktur (`PanicAlertModal` + kartu terkunci, dikecualikan untuk Pengeluaran umum), wajib minimal 1 bukti struk (`AjukanKlaimPage` + `claim.service.ts`), sidik jari struk `SHA-256`, aturan `1 Jadwal = 1 Klaim Aktif`, pilihan `Dibayar oleh` per item, tombol konfirmasi `Sesuai / Sanggah` (`PATCH /api/claims/:id/confirm`), penanda anomali `Diklaim Penuh oleh 1 Orang`, dan **Rekap Akumulasi Siap Transfer per Karyawan** di sisi Direktur.
-  - **UX, Validasi Wajib, Sapaan WIB, & Notifikasi:** Cookie status sidebar (`pas_sidebar_collapsed`), auto-save draft form (`Ajukan Jadwal`, `Work Report`, `Ajukan Klaim`) per akun di `localStorage`, wajib deskripsi pekerjaan minimal 5 karakter pada jadwal kerja, fungsi terpusat `getWibGreeting()` (`04:00-11:59` Pagi, `12:00-14:59` Siang, `15:00-17:59` Sore, `18:00-03:59` Malam), serta 14 skenario notifikasi lintas peran (9 Karyawan + 5 Direktur).
-  - **Pengujian & Cleanup QA:** Total **63/63 unit test** lulus (`9` file tes), dan pembersihan otomatis data `[QA-VERIFY]` pada `verify-e2e.cjs` via RPC `cleanup_qa_verify_records()`.
-- **PWA / WebAPK Android Installable (Tanpa Peringatan Unknown Apps):** Menambahkan `manifest.webmanifest`, ikon adaptif Android (`icon-192.png`, `icon-512.png`, `icon-512-maskable.png`), Service Worker `sw.js` aman (network-only untuk `/api/*` dan Supabase, network-first untuk aset halaman agar update Vercel langsung sinkron), header CSP & cache di `vercel.json`, serta tombol 1-klik `PwaInstallBanner`.
-## Pembaruan v1.2.2 (Kalender Terpadu, Work Report Harian PIC, Klaim Split & Realtime)
-
-- **Kalender Tim & Kalender Kerja (Bulan & Minggu):** Fokus tampilan **Bulan** dan **Minggu** dengan pewarnaan & legend berbasis status (*menunggu persetujuan*, *jadwal disetujui*, *selesai*), jadwal berstatus completed tetap tampil di kalender hingga di-*soft delete*, seluruh anggota tim dimuat di Kalender Tim, panel kiri karyawan bisa ditutup dengan animasi halus (prefers-reduced-motion), label jadwal 1 hari tetap menempel saat scroll di view Minggu, bubble popover view Bulan otomatis menutup saat scroll, serta mode **Layar Penuh** dan tombol pintas **Isi Work Report** di sebelah **Ajukan jadwal**.
-- **Edit Jadwal & Soft Delete:** Karyawan (PIC) dapat mengedit jadwal dengan pop-up alasan **maksimal 5 kata** serta menghapus jadwal via **soft delete** (is_deleted = true) dengan konfirmasi, yang tampil di **Laporan Tim** Direktur lengkap dengan filter tab **Diedit** dan **Dihapus**.
-- **Work Report Harian PIC (Tanpa Approval Direktur):** Terbuka sejak jadwal pproved sebagai log harian (array) berisi jam mulai, jam selesai, durasi otomatis, deskripsi, dan minimal 1 foto dokumentasi (tanpa field item/barang). Khusus PIC yang input dan menekan tombol **Tandai Pekerjaan Selesai** (syarat minimal 1 log); rekan kerja dan Direktur murni melihat (*view-only*).
-- **Klaim Multi-Penerima, Privasi Klaim Saya, & 1x Approve Grup:** Dipicu dari pekerjaan berstatus completed, mendukung multi-item dengan pilihan *Dibayar oleh siapa* (default PIC), nomor rekening otomatis dari Profil, pemecahan baris per penerima (claim_group_id), isolasi riwayat pribadi di **Klaim Saya**, **1x klik Setuju** Direktur untuk grup klaim sekaligus, konfirmasi transfer per rekening, serta pop-up peringatan jika rekening penerima belum diisi.
-- **Performa, Keamanan, & Supabase Realtime:** Lazy-load modul Supabase Realtime (work_schedules, work_reports, claims) di AppShell dengan cache API 45 detik dan invalidasi otomatis tanpa refresh manual, scroll-lock penuh pada AppModal, serta header keamanan HTTP di backend (X-Content-Type-Options: nosniff, X-Frame-Options: DENY, Referrer-Policy, dan penonaktifan X-Powered-By).
-- **Verifikasi E2E & Unit Test:** **65/65 unit test** lulus (9 file tes), build backend & frontend lulus tanpa error, dan **10/10 skenario E2E** (erify-e2e.cjs) lulus dengan pembersihan otomatis data [QA-VERIFY].
-### Hardening Keamanan, Observability, & Uji Beban Produksi (v1.2.2)
-
-- **Domain Produksi Terpisah:** Frontend berjalan di https://kantorptpas.vercel.app dan backend di https://backendkantorptpas.vercel.app dengan sinkronisasi VITE_API_URL, CSP connect-src, dan penonaktifan Swagger publik (ENABLE_SWAGGER=false).
-- **Audit Keamanan Eksternal & Header HTTP:** Meraih **A+ (115/100, 12/12 lulus)** pada MDN HTTP Observatory, **A** pada ImmuniWeb, status bersih (7/7 mesin, *Low Risk*) pada Sucuri SiteCheck, serta penambahan header Cross-Origin-Opener-Policy: same-origin di frontend dan backend.
-- **Observability & Pengujian API:** Backend memakai **Pino** (*structured JSON logging* dengan redaksi uthorization, cookie, password, dan 	oken) serta header korelasi X-Request-Id. Koleksi uji API tersedia di docs/postman/ptpas-postman-collection.json.
-- **Uji Beban Produksi (Grafana k6):** Pengujian ackend/scripts/load-test.k6.js dengan skenario puncak **15 VU bersamaan** (1.065 request dalam 55 detik) mencatat **100% checks lulus (1.331/1.331)**, **0,00% error**, median respons **100,37 ms**, dan **p95 292,13 ms** (di bawah ambang 1.200 ms).

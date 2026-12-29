@@ -90,7 +90,7 @@ export function UserAvatar({
       aria-label={`Avatar ${name}`}
       className={baseClass}
       style={{
-        backgroundImage: "url('/brand/avatar-sprite.png')",
+        backgroundImage: "url('/brand/avatar-sprite-v4.webp')",
         backgroundSize: "200% 100%",
         backgroundPosition: role === "direktur" ? "100% 0" : "0% 0",
         backgroundRepeat: "no-repeat",

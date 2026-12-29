@@ -5,6 +5,7 @@ import dotenv from "dotenv";
 import pino from "pino";
 import { swaggerSpec } from "./config/swagger";
 import { supabase } from "./config/supabase";
+import { authenticateToken, type AuthRequest } from "./middlewares/auth.middleware";
 import authRoutes from "./routes/auth.routes";
 import scheduleRoutes from "./routes/schedule.routes";
 import reportRoutes from "./routes/report.routes";
@@ -86,11 +87,23 @@ app.use((req, res, next) => {
   if (req.method === "POST") {
     const cleanPath = req.path.replace(/\/+$/, "");
     if (cleanPath === "/api/storage/upload") {
-      jsonStorageUploadParser(req, res, next);
+      void authenticateToken(req as AuthRequest, res, (err?: unknown) => {
+        if (err) {
+          next(err);
+          return;
+        }
+        jsonStorageUploadParser(req, res, next);
+      });
       return;
     }
     if (cleanPath === "/api/auth/avatar") {
-      jsonAvatarParser(req, res, next);
+      void authenticateToken(req as AuthRequest, res, (err?: unknown) => {
+        if (err) {
+          next(err);
+          return;
+        }
+        jsonAvatarParser(req, res, next);
+      });
       return;
     }
   }

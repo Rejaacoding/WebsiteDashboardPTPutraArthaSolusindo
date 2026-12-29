@@ -551,7 +551,11 @@ router.patch("/profile", authenticateToken, async (req: AuthRequest, res: Respon
  *       200:
  *         description: Foto profil dikembalikan ke avatar maskot
  */
-router.post("/avatar", authenticateToken, async (req: AuthRequest, res: Response) => {
+router.post(
+  "/avatar",
+  (req, res, next) =>
+    (req as AuthRequest).user ? next() : authenticateToken(req as AuthRequest, res, next),
+  async (req: AuthRequest, res: Response) => {
   const rawBase64 = typeof req.body?.base64_data === "string" ? req.body.base64_data.trim() : "";
   if (!rawBase64) {
     res.status(400).json({ message: "Data foto profil wajib dikirim." });

@@ -2,11 +2,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const scheduleDb = vi.hoisted(() => ({
   from: vi.fn(),
+  createSignedUrls: vi.fn(),
+  createSignedUrl: vi.fn(),
 }));
 
 vi.mock("../config/supabase", () => ({
   supabase: {
     from: scheduleDb.from,
+    storage: {
+      from: () => ({
+        createSignedUrls: scheduleDb.createSignedUrls,
+        createSignedUrl: scheduleDb.createSignedUrl,
+      }),
+    },
   },
 }));
 
@@ -390,6 +398,54 @@ describe("Schedule Service - Unit Tests Lengkap (Edit, Soft Delete, & Selesai Kh
       expect(res.error).toBeUndefined();
       expect(res.data?.status).toBe("completed");
       expect(res.data?.duration_diff_minutes).toBe(90);
+    });
+
+    it("listSchedules memakai 1x batch createSignedUrls (tanpa N+1 createSignedUrl) untuk avatar tim", async () => {
+      scheduleDb.from.mockReturnValueOnce(
+        makeChain({
+          data: [
+            {
+              id: "s-1",
+              title: "Instalasi CCTV",
+              created_by: "u-1",
+              status: "approved",
+              is_deleted: false,
+              creator: { id: "u-1", full_name: "Adit", jabatan: "Teknisi", role: "karyawan" },
+              schedule_participants: [
+                {
+                  profile_id: "u-2",
+                  profile: { id: "u-2", full_name: "Budi", jabatan: "Teknisi", role: "karyawan" },
+                },
+                {
+                  profile_id: "u-3",
+                  profile: { id: "u-3", full_name: "Citra", jabatan: "Teknisi", role: "karyawan" },
+                },
+              ],
+            },
+          ],
+          error: null,
+        })
+      );
+
+      scheduleDb.createSignedUrls.mockResolvedValueOnce({
+        data: [
+          { path: "avatars/u-1.jpg", signedUrl: "https://signed.local/u-1", error: null },
+          { path: "avatars/u-2.jpg", signedUrl: null, error: "Object not found" },
+          { path: "avatars/u-3.jpg", signedUrl: "https://signed.local/u-3", error: null },
+        ],
+        error: null,
+      });
+
+      const rows = await listSchedules("dir-1", "direktur");
+      expect(scheduleDb.createSignedUrls).toHaveBeenCalledTimes(1);
+      expect(scheduleDb.createSignedUrls).toHaveBeenCalledWith(
+        ["avatars/u-1.jpg", "avatars/u-2.jpg", "avatars/u-3.jpg"],
+        60 * 60 * 24
+      );
+      expect(scheduleDb.createSignedUrl).not.toHaveBeenCalled();
+      expect(rows[0].creator?.avatar_url).toBe("https://signed.local/u-1");
+      expect(rows[0].participants?.[0]?.avatar_url).toBeNull();
+      expect(rows[0].participants?.[1]?.avatar_url).toBe("https://signed.local/u-3");
     });
   });
 });

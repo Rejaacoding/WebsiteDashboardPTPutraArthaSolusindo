@@ -75,25 +75,39 @@ function postRawJsonEarlyReject(
   return new Promise((resolve, reject) => {
     const server = app.listen(0, "127.0.0.1", () => {
       const { port } = server.address() as AddressInfo;
+      const payloadBuf = Buffer.from(rawBody, "utf8");
+      const chunkSize = 64 * 1024;
+      let offset = 0;
       let settled = false;
+      let writeTimer: NodeJS.Timeout | null = null;
+      let req: http.ClientRequest | null = null;
+
       const done = (err: Error | null, status?: number) => {
         if (settled) return;
         settled = true;
+        if (writeTimer) {
+          clearTimeout(writeTimer);
+          writeTimer = null;
+        }
+        req?.destroy();
         server.close(() => {
           if (err) reject(err);
           else resolve(status!);
         });
+        server.closeAllConnections?.();
       };
 
-      const req = http.request(
+      req = http.request(
         {
           hostname: "127.0.0.1",
           port,
           path: pathName,
           method: "POST",
+          agent: false,
           headers: {
             "Content-Type": "application/json",
-            "Content-Length": Buffer.byteLength(rawBody),
+            "Content-Length": payloadBuf.length,
+            Connection: "close",
             ...headers,
           },
         },
@@ -103,12 +117,34 @@ function postRawJsonEarlyReject(
         }
       );
 
-      // Server menolak 401 sebelum membaca stream 4 MB; ECONNRESET/EPIPE sisi write normal pada Windows loopback.
       req.on("error", (err: NodeJS.ErrnoException) => {
-        if (err.code === "ECONNRESET" || err.code === "EPIPE") return;
+        if (settled) return;
         done(err);
       });
-      req.end(rawBody);
+
+      const writeNextChunk = () => {
+        if (settled || !req || req.destroyed) return;
+        if (offset >= payloadBuf.length) {
+          req.end();
+          return;
+        }
+        const slice = payloadBuf.subarray(offset, offset + chunkSize);
+        offset += slice.length;
+        const canContinue = req.write(slice);
+        if (offset >= payloadBuf.length) {
+          req.end();
+          return;
+        }
+        if (canContinue) {
+          writeTimer = setTimeout(writeNextChunk, 10);
+        } else {
+          req.once("drain", () => {
+            writeTimer = setTimeout(writeNextChunk, 10);
+          });
+        }
+      };
+
+      writeNextChunk();
     });
   });
 }

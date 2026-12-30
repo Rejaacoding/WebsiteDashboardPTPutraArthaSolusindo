@@ -45,6 +45,16 @@ export function getStoredUser<T>(): T | null {
   }
 }
 
+export class ApiError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
 async function executeFetch<T>(path: string, options: RequestInit, token: string | null): Promise<T> {
   const headers = new Headers(options.headers || {});
   headers.set("Content-Type", "application/json");
@@ -61,7 +71,10 @@ async function executeFetch<T>(path: string, options: RequestInit, token: string
   const payload = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(payload.message || `Permintaan gagal (${response.status})`);
+    throw new ApiError(
+      payload.message || `Permintaan gagal (${response.status})`,
+      response.status
+    );
   }
 
   return payload as T;

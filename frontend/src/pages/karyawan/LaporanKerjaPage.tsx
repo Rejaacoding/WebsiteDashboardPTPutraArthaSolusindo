@@ -10,6 +10,7 @@ import {
 import { Link, useLocation } from "react-router-dom";
 import {
   AlertCircle,
+  Calendar,
   Camera,
   CheckCircle2,
   ClipboardCheck,
@@ -60,6 +61,26 @@ const ALLOWED_DOC_TYPES = new Set([
   "image/png",
   "image/webp",
 ]);
+
+function formatDateWibShort(iso?: string | null): string {
+  if (!iso) return "-";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "-";
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Jakarta",
+  }).format(date);
+}
+
+function formatScheduleDateRange(startIso?: string | null, endIso?: string | null): string {
+  const startText = formatDateWibShort(startIso);
+  const endText = formatDateWibShort(endIso);
+  if (startText === "-") return endText;
+  if (endText === "-" || startText === endText) return startText;
+  return `${startText} - ${endText}`;
+}
 
 function formatDurationMinutes(minutes?: number | null): string {
   if (!minutes || minutes <= 0) return "-";
@@ -455,6 +476,12 @@ export function LaporanKerjaPage() {
                     <p className="mt-1 flex items-center gap-1 text-[11px] text-muted">
                       <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span className="truncate">{sch.client_location}</span>
+                    </p>
+                    <p className="mt-1 flex items-center gap-1 text-[11px] text-muted">
+                      <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span className="truncate">
+                        {formatScheduleDateRange(sch.planned_start, sch.planned_end)}
+                      </span>
                     </p>
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-[11px]">
                       <span className="font-semibold text-ink">

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import {
+  ApiError,
   apiRequest,
   clearSession,
   getStoredToken,
@@ -131,10 +132,14 @@ export default function App() {
         saveSession(tokenAtStart, res.user);
         setUser(res.user);
       })
-      .catch(() => {
+      .catch((err) => {
         if (!mountedRef.current || getStoredToken() !== tokenAtStart) return;
-        clearSession();
-        setUser(null);
+        // Hapus sesi hanya jika server secara eksplisit menolak token (401/403).
+        // Jangan hapus sesi saat request terputus karena refresh cepat atau error transien (429/5xx).
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          clearSession();
+          setUser(null);
+        }
       })
       .finally(() => {
         if (mountedRef.current) {

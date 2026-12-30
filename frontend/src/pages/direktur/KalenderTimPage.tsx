@@ -305,9 +305,11 @@ export function KalenderTimPage() {
     return () => window.removeEventListener("scroll", handleScroll, true);
   }, [dayBubble]);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setErrorMessage(null);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setErrorMessage(null);
+    }
     try {
       const [schRes, empRes, clmRes, repRes] = await Promise.all([
         apiRequest<{ data: WorkScheduleItem[] }>("/api/schedules"),
@@ -320,9 +322,13 @@ export function KalenderTimPage() {
       setClaims(clmRes.data || []);
       setReports(repRes.data || []);
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "Gagal memuat kalender tim.");
+      if (!silent) {
+        setErrorMessage(err instanceof Error ? err.message : "Gagal memuat kalender tim.");
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -331,7 +337,7 @@ export function KalenderTimPage() {
   }, [loadData]);
 
   useEffect(() => {
-    const onRealtime = () => { void loadData(); };
+    const onRealtime = () => { void loadData(true); };
     window.addEventListener("pas:realtime-updated", onRealtime);
     return () => window.removeEventListener("pas:realtime-updated", onRealtime);
   }, [loadData]);

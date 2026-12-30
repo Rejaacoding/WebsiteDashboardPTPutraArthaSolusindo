@@ -142,28 +142,38 @@ export function KlaimTimPage() {
     claim: ExpenseClaimItem;
   } | null>(null);
 
-  const loadClaims = useCallback(async () => {
-    setLoading(true);
-    setErrorMessage(null);
+  const loadClaims = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setErrorMessage(null);
+    }
     try {
       const res = await apiRequest<{ data: ExpenseClaimItem[] }>("/api/claims");
       const list = res.data || [];
       setClaims(list);
 
-      const initialChecks: Record<string, Record<string, boolean>> = {};
-      for (const claim of list) {
-        initialChecks[claim.id] = {};
-        for (const item of claim.items || []) {
-          initialChecks[claim.id][item.id] = item.is_approved !== false;
+      setCheckedByClaim((prev) => {
+        const nextChecks: Record<string, Record<string, boolean>> = {};
+        for (const claim of list) {
+          nextChecks[claim.id] = {};
+          for (const item of claim.items || []) {
+            const existing = prev[claim.id]?.[item.id];
+            nextChecks[claim.id][item.id] =
+              silent && existing !== undefined ? existing : item.is_approved !== false;
+          }
         }
-      }
-      setCheckedByClaim(initialChecks);
+        return nextChecks;
+      });
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : "Gagal memuat daftar klaim tim."
-      );
+      if (!silent) {
+        setErrorMessage(
+          err instanceof Error ? err.message : "Gagal memuat daftar klaim tim."
+        );
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -172,7 +182,7 @@ export function KlaimTimPage() {
   }, [loadClaims]);
 
   useEffect(() => {
-    const onRealtime = () => { void loadClaims(); };
+    const onRealtime = () => { void loadClaims(true); };
     window.addEventListener("pas:realtime-updated", onRealtime);
     return () => window.removeEventListener("pas:realtime-updated", onRealtime);
   }, [loadClaims]);

@@ -139,9 +139,11 @@ export function LaporanKerjaPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [draftReady, setDraftReady] = useState(false);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setErrorMsg(null);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setErrorMsg(null);
+    }
     try {
       const [schRes, repRes] = await Promise.all([
         apiRequest<{ data: WorkScheduleItem[] }>("/api/schedules"),
@@ -167,9 +169,13 @@ export function LaporanKerjaPage() {
         });
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Gagal memuat data Work Report.");
+      if (!silent) {
+        setErrorMsg(err instanceof Error ? err.message : "Gagal memuat data Work Report.");
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, [currentUser.id]);
 
@@ -178,7 +184,7 @@ export function LaporanKerjaPage() {
   }, [loadData]);
 
   useEffect(() => {
-    const onRealtime = () => { void loadData(); };
+    const onRealtime = () => { void loadData(true); };
     window.addEventListener("pas:realtime-updated", onRealtime);
     return () => window.removeEventListener("pas:realtime-updated", onRealtime);
   }, [loadData]);

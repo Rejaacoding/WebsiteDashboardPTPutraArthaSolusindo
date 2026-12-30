@@ -374,16 +374,22 @@ export function KalenderKaryawanPage() {
     return () => window.removeEventListener("scroll", handleScroll, true);
   }, [dayBubble]);
 
-  const loadSchedules = useCallback(async () => {
-    setLoading(true);
-    setErrorMsg(null);
+  const loadSchedules = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setErrorMsg(null);
+    }
     try {
       const res = await apiRequest<{ data: WorkScheduleItem[] }>("/api/schedules");
       setSchedules(res.data || []);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Gagal memuat daftar jadwal kerja.");
+      if (!silent) {
+        setErrorMsg(err instanceof Error ? err.message : "Gagal memuat daftar jadwal kerja.");
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -392,7 +398,7 @@ export function KalenderKaryawanPage() {
   }, [loadSchedules]);
 
   useEffect(() => {
-    const onRealtime = () => { void loadSchedules(); };
+    const onRealtime = () => { void loadSchedules(true); };
     window.addEventListener("pas:realtime-updated", onRealtime);
     return () => window.removeEventListener("pas:realtime-updated", onRealtime);
   }, [loadSchedules]);

@@ -63,9 +63,11 @@ export function LaporanTimPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [activeFilter, setActiveFilter] = useState<TeamReportFilter>("all");
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setErrorMsg(null);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setErrorMsg(null);
+    }
     try {
       const [schRes, repRes] = await Promise.all([
         apiRequest<{ data: WorkScheduleItem[] }>("/api/schedules?include_deleted=true"),
@@ -74,9 +76,13 @@ export function LaporanTimPage() {
       setSchedules(schRes.data || []);
       setReports((repRes.data || []).filter((r) => r.status !== "draft"));
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Gagal memuat laporan tim.");
+      if (!silent) {
+        setErrorMsg(err instanceof Error ? err.message : "Gagal memuat laporan tim.");
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -85,7 +91,7 @@ export function LaporanTimPage() {
   }, [loadData]);
 
   useEffect(() => {
-    const onRealtime = () => { void loadData(); };
+    const onRealtime = () => { void loadData(true); };
     window.addEventListener("pas:realtime-updated", onRealtime);
     return () => window.removeEventListener("pas:realtime-updated", onRealtime);
   }, [loadData]);

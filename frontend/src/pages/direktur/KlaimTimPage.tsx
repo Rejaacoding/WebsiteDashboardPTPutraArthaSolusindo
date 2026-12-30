@@ -523,20 +523,6 @@ export function KlaimTimPage() {
         title="Klaim & Transfer Tim"
         subtitle="Verifikasi item biaya dan struk karyawan, lalu catat bukti transfer pencairan."
         mascot="m3"
-        actions={
-          <button
-            type="button"
-            onClick={() => void loadClaims()}
-            disabled={loading}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft disabled:opacity-50"
-          >
-            <RefreshCw
-              className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
-              aria-hidden="true"
-            />
-            <span>Muat ulang</span>
-          </button>
-        }
       />
 
       {errorMessage && (
@@ -787,10 +773,11 @@ export function KlaimTimPage() {
                     const bankSrc = it.paid_by?.bank_account_number
                       ? it.paid_by
                       : clm.bank_snapshot || clm.submitter;
-                    const bankText =
-                      bankSrc?.bank_name && bankSrc?.bank_account_number
+                    const bankText = bankSrc?.bank_account_number
+                      ? bankSrc.bank_name
                         ? `${bankSrc.bank_name} · ${bankSrc.bank_account_number}`
-                        : "Rekening belum lengkap";
+                        : bankSrc.bank_account_number
+                      : "Rekening belum lengkap";
                     const cur = byEmp.get(pid) || { name, bank: bankText, total: 0, count: 0 };
                     cur.total += Number(it.amount) || 0;
                     cur.count += 1;
@@ -866,10 +853,11 @@ export function KlaimTimPage() {
                       const bankSrc = it.paid_by?.bank_account_number
                         ? it.paid_by
                         : activeClaim.bank_snapshot || activeClaim.submitter;
-                      const bank =
-                        bankSrc?.bank_name && bankSrc?.bank_account_number
+                      const bank = bankSrc?.bank_account_number
+                        ? bankSrc.bank_name
                           ? `${bankSrc.bank_name} · ${bankSrc.bank_account_number}`
-                          : "Rekening belum lengkap";
+                          : bankSrc.bank_account_number
+                        : "Rekening belum lengkap";
                       const prev = grouped.get(pid) || { name, bank, total: 0 };
                       prev.total += Number(it.amount) || 0;
                       grouped.set(pid, prev);

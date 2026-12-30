@@ -12,7 +12,6 @@ import {
   Maximize2,
   Minimize2,
   Receipt,
-  RefreshCw,
   Users,
   X,
 } from "lucide-react";
@@ -677,17 +676,6 @@ export function KalenderTimPage() {
               ) : (
                 <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
               )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void loadData()}
-              disabled={loading}
-              aria-label="Muat ulang kalender"
-              title="Muat ulang"
-              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[8px] border border-ctrl-border bg-card text-ink transition-colors hover:bg-soft disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
             </button>
           </div>
         </div>

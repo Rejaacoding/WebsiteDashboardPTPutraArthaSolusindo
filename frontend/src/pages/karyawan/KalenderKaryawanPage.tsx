@@ -840,7 +840,7 @@ export function KalenderKaryawanPage() {
                 aria-label={sidebarOpen ? "Tutup panel kalender kiri" : "Buka panel kalender kiri"}
                 aria-expanded={sidebarOpen}
                 title={sidebarOpen ? "Tutup panel kiri agar kalender lebih lega" : "Tampilkan panel kiri"}
-                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[8px] border border-ctrl-border bg-field text-ink transition-colors hover:bg-soft"
+                className="hidden h-8 w-8 cursor-pointer items-center justify-center rounded-[8px] border border-ctrl-border bg-field text-ink transition-colors hover:bg-soft xl:inline-flex"
               >
                 {sidebarOpen ? (
                   <PanelLeftClose className="h-4 w-4" aria-hidden="true" />

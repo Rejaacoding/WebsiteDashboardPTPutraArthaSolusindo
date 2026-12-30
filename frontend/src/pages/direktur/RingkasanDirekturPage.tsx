@@ -5,7 +5,6 @@ import {
   ArrowUpRight,
   BarChart3,
   Download,
-  RefreshCw,
 } from "lucide-react";
 import { PageHeader } from "../../components/ui/PageHeader";
 import {
@@ -290,19 +289,6 @@ export function RingkasanDirekturPage() {
         mascot="m3"
         actions={
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => void loadData()}
-              disabled={loading}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-[15px] font-bold text-ink transition-all duration-150 hover:-translate-y-[1px] hover:bg-soft disabled:opacity-50"
-            >
-              <RefreshCw
-                className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
-                aria-hidden="true"
-              />
-              <span>Muat ulang</span>
-            </button>
-
             <button
               type="button"
               disabled={exporting || loading}
@@ -618,7 +604,7 @@ export function RingkasanDirekturPage() {
                   {periodKpi.sentReportsCount}
                 </p>
                 <p className="mt-1 text-[13px] font-semibold text-muted">
-                  {periodKpi.reviewedReports} sudah ditinjau direktur
+                  Log progres harian tim
                 </p>
               </div>
 

@@ -5,7 +5,6 @@ import {
   Edit3,
   FileText,
   MapPin,
-  RefreshCw,
   Trash2,
   Users,
 } from "lucide-react";
@@ -166,17 +165,6 @@ export function LaporanTimPage() {
         title="Laporan Tim (Work Report)"
         subtitle="Pantau progres harian, histori pekerjaan selesai, dan alasan perubahan jadwal tim (mode lihat)."
         mascot="m3"
-        actions={
-          <button
-            type="button"
-            onClick={() => void loadData()}
-            disabled={loading}
-            className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-[10px] border border-ctrl-border bg-card px-3.5 py-2 text-xs font-bold text-ink hover:bg-soft disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
-            Muat ulang
-          </button>
-        }
       />
 
       {errorMsg && <ErrorAlert message={errorMsg} onRetry={() => void loadData()} />}

@@ -5,7 +5,6 @@ import {
   Edit3,
   FileText,
   MapPin,
-  RefreshCw,
   Trash2,
   Users,
 } from "lucide-react";
@@ -64,9 +63,11 @@ export function LaporanTimPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [activeFilter, setActiveFilter] = useState<TeamReportFilter>("all");
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setErrorMsg(null);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setErrorMsg(null);
+    }
     try {
       const [schRes, repRes] = await Promise.all([
         apiRequest<{ data: WorkScheduleItem[] }>("/api/schedules?include_deleted=true"),
@@ -75,9 +76,13 @@ export function LaporanTimPage() {
       setSchedules(schRes.data || []);
       setReports((repRes.data || []).filter((r) => r.status !== "draft"));
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Gagal memuat laporan tim.");
+      if (!silent) {
+        setErrorMsg(err instanceof Error ? err.message : "Gagal memuat laporan tim.");
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -86,7 +91,7 @@ export function LaporanTimPage() {
   }, [loadData]);
 
   useEffect(() => {
-    const onRealtime = () => { void loadData(); };
+    const onRealtime = () => { void loadData(true); };
     window.addEventListener("pas:realtime-updated", onRealtime);
     return () => window.removeEventListener("pas:realtime-updated", onRealtime);
   }, [loadData]);
@@ -166,17 +171,6 @@ export function LaporanTimPage() {
         title="Laporan Tim (Work Report)"
         subtitle="Pantau progres harian, histori pekerjaan selesai, dan alasan perubahan jadwal tim (mode lihat)."
         mascot="m3"
-        actions={
-          <button
-            type="button"
-            onClick={() => void loadData()}
-            disabled={loading}
-            className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-[10px] border border-ctrl-border bg-card px-3.5 py-2 text-xs font-bold text-ink hover:bg-soft disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
-            Muat ulang
-          </button>
-        }
       />
 
       {errorMsg && <ErrorAlert message={errorMsg} onRetry={() => void loadData()} />}

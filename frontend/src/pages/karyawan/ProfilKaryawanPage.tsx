@@ -227,6 +227,8 @@ export function ProfilKaryawanPage({
       setSavingAvatar(false);
     }
   }
+  const isDirector = user.role === "direktur";
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setErrorMessage(null);
@@ -239,7 +241,7 @@ export function ProfilKaryawanPage({
     const trimmedPassword = newPassword.trim();
     let hasFieldError = false;
 
-    if (trimmedBankNumber && !BANK_ACCOUNT_REGEX.test(trimmedBankNumber)) {
+    if (!isDirector && trimmedBankNumber && !BANK_ACCOUNT_REGEX.test(trimmedBankNumber)) {
       setAccountNumberError(
         "Nomor rekening harus berupa angka sepanjang 5 sampai 30 digit."
       );
@@ -259,6 +261,11 @@ export function ProfilKaryawanPage({
       }
     }
 
+    if (isDirector && !trimmedPassword) {
+      setPasswordError("Masukkan kata sandi baru minimal 8 karakter untuk memperbarui keamanan akun.");
+      hasFieldError = true;
+    }
+
     if (hasFieldError) {
       return;
     }
@@ -272,13 +279,20 @@ export function ProfilKaryawanPage({
         user: UserProfile;
       }>("/api/auth/profile", {
         method: "PATCH",
-        body: JSON.stringify({
-          bank_name: bankName.trim(),
-          bank_account_number: trimmedBankNumber,
-          bank_account_holder: bankAccountHolder.trim(),
-          current_password: trimmedPassword ? currentPassword : undefined,
-          new_password: trimmedPassword || undefined,
-        }),
+        body: JSON.stringify(
+          isDirector
+            ? {
+                current_password: trimmedPassword ? currentPassword : undefined,
+                new_password: trimmedPassword || undefined,
+              }
+            : {
+                bank_name: bankName.trim(),
+                bank_account_number: trimmedBankNumber,
+                bank_account_holder: bankAccountHolder.trim(),
+                current_password: trimmedPassword ? currentPassword : undefined,
+                new_password: trimmedPassword || undefined,
+              }
+        ),
       });
       if (res.token) {
         saveSession(res.token, res.user);
@@ -306,8 +320,12 @@ export function ProfilKaryawanPage({
   return (
     <div className="mx-auto max-w-2xl space-y-5 pb-8">
       <PageHeader
-        title="Edit Profile & Rekening"
-        subtitle="Lengkapi data rekening bank agar pencairan klaim biaya operasional berjalan lancar."
+        title={isDirector ? "Edit Profile" : "Edit Profile & Rekening"}
+        subtitle={
+          isDirector
+            ? "Kelola foto profil, status aktivitas, dan keamanan akun Direktur."
+            : "Lengkapi data rekening bank agar pencairan klaim biaya operasional berjalan lancar."
+        }
         mascot="m1"
       />
 
@@ -477,9 +495,11 @@ export function ProfilKaryawanPage({
                     : ""}
               </span>
             </button>
-            <StatusPill tone={hasBankDetails ? "success" : "warning"}>
-              {hasBankDetails ? "Rekening lengkap" : "Rekening belum lengkap"}
-            </StatusPill>
+            {!isDirector && (
+              <StatusPill tone={hasBankDetails ? "success" : "warning"}>
+                {hasBankDetails ? "Rekening lengkap" : "Rekening belum lengkap"}
+              </StatusPill>
+            )}
           </div>
         </div>
 
@@ -681,14 +701,17 @@ export function ProfilKaryawanPage({
       >
         <div>
           <h2 className="text-base font-extrabold text-ink">
-            Rekening Bank & Keamanan Akun
+            {isDirector ? "Keamanan Akun" : "Rekening Bank & Keamanan Akun"}
           </h2>
           <p className="mt-0.5 text-xs text-muted">
-            Data rekening akan dicatat saat pengajuan klaim disetujui untuk
-            transfer oleh Direktur.
+            {isDirector
+              ? "Perbarui kata sandi akun Anda secara berkala. Mengganti kata sandi akan mencabut sesi lama."
+              : "Data rekening akan dicatat saat pengajuan klaim disetujui untuk transfer oleh Direktur."}
           </p>
         </div>
 
+        {!isDirector && (
+          <>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label
@@ -770,8 +793,10 @@ export function ProfilKaryawanPage({
             className="mt-1.5 min-h-[44px] w-full rounded-[12px] border border-ctrl-border bg-field px-3.5 py-2 text-sm text-ink focus:border-pr focus:outline-none"
           />
         </div>
+          </>
+        )}
 
-        <div className="space-y-4 border-t border-line pt-4">
+        <div className={isDirector ? "space-y-4" : "space-y-4 border-t border-line pt-4"}>
           <div>
             <label
               htmlFor="current-password"

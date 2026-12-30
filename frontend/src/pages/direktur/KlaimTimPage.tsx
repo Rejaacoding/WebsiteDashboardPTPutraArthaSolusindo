@@ -142,28 +142,38 @@ export function KlaimTimPage() {
     claim: ExpenseClaimItem;
   } | null>(null);
 
-  const loadClaims = useCallback(async () => {
-    setLoading(true);
-    setErrorMessage(null);
+  const loadClaims = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setErrorMessage(null);
+    }
     try {
       const res = await apiRequest<{ data: ExpenseClaimItem[] }>("/api/claims");
       const list = res.data || [];
       setClaims(list);
 
-      const initialChecks: Record<string, Record<string, boolean>> = {};
-      for (const claim of list) {
-        initialChecks[claim.id] = {};
-        for (const item of claim.items || []) {
-          initialChecks[claim.id][item.id] = item.is_approved !== false;
+      setCheckedByClaim((prev) => {
+        const nextChecks: Record<string, Record<string, boolean>> = {};
+        for (const claim of list) {
+          nextChecks[claim.id] = {};
+          for (const item of claim.items || []) {
+            const existing = prev[claim.id]?.[item.id];
+            nextChecks[claim.id][item.id] =
+              silent && existing !== undefined ? existing : item.is_approved !== false;
+          }
         }
-      }
-      setCheckedByClaim(initialChecks);
+        return nextChecks;
+      });
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : "Gagal memuat daftar klaim tim."
-      );
+      if (!silent) {
+        setErrorMessage(
+          err instanceof Error ? err.message : "Gagal memuat daftar klaim tim."
+        );
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -172,7 +182,7 @@ export function KlaimTimPage() {
   }, [loadClaims]);
 
   useEffect(() => {
-    const onRealtime = () => { void loadClaims(); };
+    const onRealtime = () => { void loadClaims(true); };
     window.addEventListener("pas:realtime-updated", onRealtime);
     return () => window.removeEventListener("pas:realtime-updated", onRealtime);
   }, [loadClaims]);
@@ -523,20 +533,6 @@ export function KlaimTimPage() {
         title="Klaim & Transfer Tim"
         subtitle="Verifikasi item biaya dan struk karyawan, lalu catat bukti transfer pencairan."
         mascot="m3"
-        actions={
-          <button
-            type="button"
-            onClick={() => void loadClaims()}
-            disabled={loading}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-soft disabled:opacity-50"
-          >
-            <RefreshCw
-              className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
-              aria-hidden="true"
-            />
-            <span>Muat ulang</span>
-          </button>
-        }
       />
 
       {errorMessage && (
@@ -787,10 +783,11 @@ export function KlaimTimPage() {
                     const bankSrc = it.paid_by?.bank_account_number
                       ? it.paid_by
                       : clm.bank_snapshot || clm.submitter;
-                    const bankText =
-                      bankSrc?.bank_name && bankSrc?.bank_account_number
+                    const bankText = bankSrc?.bank_account_number
+                      ? bankSrc.bank_name
                         ? `${bankSrc.bank_name} · ${bankSrc.bank_account_number}`
-                        : "Rekening belum lengkap";
+                        : bankSrc.bank_account_number
+                      : "Rekening belum lengkap";
                     const cur = byEmp.get(pid) || { name, bank: bankText, total: 0, count: 0 };
                     cur.total += Number(it.amount) || 0;
                     cur.count += 1;
@@ -866,10 +863,11 @@ export function KlaimTimPage() {
                       const bankSrc = it.paid_by?.bank_account_number
                         ? it.paid_by
                         : activeClaim.bank_snapshot || activeClaim.submitter;
-                      const bank =
-                        bankSrc?.bank_name && bankSrc?.bank_account_number
+                      const bank = bankSrc?.bank_account_number
+                        ? bankSrc.bank_name
                           ? `${bankSrc.bank_name} · ${bankSrc.bank_account_number}`
-                          : "Rekening belum lengkap";
+                          : bankSrc.bank_account_number
+                        : "Rekening belum lengkap";
                       const prev = grouped.get(pid) || { name, bank, total: 0 };
                       prev.total += Number(it.amount) || 0;
                       grouped.set(pid, prev);

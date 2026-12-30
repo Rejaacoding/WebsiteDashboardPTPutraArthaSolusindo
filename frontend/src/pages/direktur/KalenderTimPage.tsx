@@ -12,7 +12,6 @@ import {
   Maximize2,
   Minimize2,
   Receipt,
-  RefreshCw,
   Users,
   X,
 } from "lucide-react";
@@ -306,9 +305,11 @@ export function KalenderTimPage() {
     return () => window.removeEventListener("scroll", handleScroll, true);
   }, [dayBubble]);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setErrorMessage(null);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setErrorMessage(null);
+    }
     try {
       const [schRes, empRes, clmRes, repRes] = await Promise.all([
         apiRequest<{ data: WorkScheduleItem[] }>("/api/schedules"),
@@ -321,9 +322,13 @@ export function KalenderTimPage() {
       setClaims(clmRes.data || []);
       setReports(repRes.data || []);
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "Gagal memuat kalender tim.");
+      if (!silent) {
+        setErrorMessage(err instanceof Error ? err.message : "Gagal memuat kalender tim.");
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -332,7 +337,7 @@ export function KalenderTimPage() {
   }, [loadData]);
 
   useEffect(() => {
-    const onRealtime = () => { void loadData(); };
+    const onRealtime = () => { void loadData(true); };
     window.addEventListener("pas:realtime-updated", onRealtime);
     return () => window.removeEventListener("pas:realtime-updated", onRealtime);
   }, [loadData]);
@@ -677,17 +682,6 @@ export function KalenderTimPage() {
               ) : (
                 <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
               )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void loadData()}
-              disabled={loading}
-              aria-label="Muat ulang kalender"
-              title="Muat ulang"
-              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[8px] border border-ctrl-border bg-card text-ink transition-colors hover:bg-soft disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
             </button>
           </div>
         </div>

@@ -487,7 +487,7 @@ export function AjukanKlaimPage() {
             ? `Revisi klaim ${revisingClaim.claim_number}`
             : "Ajukan klaim"
         }
-        subtitle="Tambahkan item biaya beserta bukti struk privat (JPG, PNG, WEBP, atau PDF maks 3 MB)."
+        subtitle="Tambahkan item biaya beserta bukti struk privat."
         mascot="m1"
         actions={
           revisingClaim ? (
@@ -826,7 +826,7 @@ export function AjukanKlaimPage() {
 
                       <div>
                         <span className="block text-xs font-bold text-ink">
-                          Bukti struk * (wajib minimal 1 struk, maks 3 MB)
+                          Bukti Struk (Wajib)*
                         </span>
                         <input
                           id={`receipt-${idx}`}

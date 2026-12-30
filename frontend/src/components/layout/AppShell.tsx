@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -33,6 +34,7 @@ import {
 } from "lucide-react";
 import { UserAvatar } from "../ui/UserAvatar";
 import { InviteNotificationBanner, type InvitePopupData } from "../ui/InviteNotificationBanner";
+import { PanicAlertModal } from "../ui/PanicAlertModal";
 import { fetchAllSyncedAvatars, setSyncedAvatar } from "../../lib/avatar";
 import { apiRequest, invalidateApiCache } from "../../lib/api";
 import type {
@@ -44,9 +46,30 @@ import type {
 import {
   buildDirekturNotifications,
   buildKaryawanNotifications,
+  type DerivedNotification,
   type NotificationKind,
   type NotificationSummary,
 } from "../../utils/notifications";
+
+function loadStoredIdSet(key: string): Set<string> {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((v): v is string => typeof v === "string"));
+  } catch {
+    return new Set();
+  }
+}
+
+function saveStoredIdSet(key: string, ids: Set<string>, limit = 200): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(Array.from(ids).slice(-limit)));
+  } catch {
+    // Abaikan error storage pada mode privat
+  }
+}
 
 const UserContext = createContext<UserProfile | null>(null);
 
@@ -148,6 +171,136 @@ function NotificationIcon({ kind }: { kind: NotificationKind }) {
   return <FilePlus2 className="h-[19px] w-[19px]" strokeWidth={1.8} aria-hidden="true" />;
 }
 
+function SwipeableNotificationRow({
+  item,
+  isUnread,
+  onRead,
+  onDismiss,
+}: {
+  item: DerivedNotification;
+  isUnread: boolean;
+  onRead: (id: string) => void;
+  onDismiss: (id: string) => void;
+}) {
+  const [offsetX, setOffsetX] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const startRef = useRef<{ x: number; y: number; pointerId: number; locked: boolean } | null>(null);
+  const didSwipeRef = useRef(false);
+
+  function handlePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
+    if ((e.target as HTMLElement).closest("button")) return;
+    startRef.current = { x: e.clientX, y: e.clientY, pointerId: e.pointerId, locked: false };
+    didSwipeRef.current = false;
+  }
+
+  function handlePointerMove(e: ReactPointerEvent<HTMLDivElement>) {
+    const start = startRef.current;
+    if (!start || start.pointerId !== e.pointerId) return;
+    const dx = e.clientX - start.x;
+    const dy = e.clientY - start.y;
+    if (!start.locked) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+        startRef.current = null;
+        return;
+      }
+      if (Math.abs(dx) > 8) {
+        start.locked = true;
+        didSwipeRef.current = true;
+        setDragging(true);
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Abaikan jika perangkat tidak mendukung pointer capture
+        }
+      } else {
+        return;
+      }
+    }
+    setOffsetX(Math.max(-140, Math.min(140, dx)));
+  }
+
+  function handlePointerEnd(e: ReactPointerEvent<HTMLDivElement>) {
+    const start = startRef.current;
+    if (!start || start.pointerId !== e.pointerId) return;
+    const dx = e.clientX - start.x;
+    startRef.current = null;
+    setDragging(false);
+
+    if (Math.abs(dx) >= 72) {
+      onDismiss(item.id);
+      return;
+    }
+    setOffsetX(0);
+  }
+
+  return (
+    <div className="relative overflow-hidden">
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-0 flex items-center justify-between bg-err px-4 text-[12px] font-extrabold text-nt transition-opacity ${
+          Math.abs(offsetX) > 12 ? "opacity-100" : "opacity-0"
+        }`}
+      >
+        <span>Hapus</span>
+        <span>Hapus</span>
+      </div>
+      <div
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
+        style={{
+          transform: `translate3d(${offsetX}px, 0, 0)`,
+          touchAction: "pan-y",
+        }}
+        className={`relative flex items-center gap-1 bg-card ${
+          dragging ? "" : "transition-transform duration-200 ease-out"
+        }`}
+      >
+        <Link
+          to={item.to}
+          onClick={(e) => {
+            if (didSwipeRef.current) {
+              e.preventDefault();
+              didSwipeRef.current = false;
+              return;
+            }
+            onRead(item.id);
+          }}
+          className="flex min-h-[44px] min-w-0 flex-1 items-start gap-3 py-3 pl-1 pr-1 transition-colors hover:bg-soft/60"
+        >
+          <span className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[12px] bg-soft text-ink">
+            <NotificationIcon kind={item.kind} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[14px] font-bold leading-snug text-ink">
+              {item.title}
+            </span>
+            <span className="block truncate text-[13px] text-muted">
+              {item.subtitle}
+            </span>
+          </span>
+          {isUnread && (
+            <span
+              aria-label="Belum dibaca"
+              className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-pr-text"
+            />
+          )}
+        </Link>
+        <button
+          type="button"
+          onClick={() => onDismiss(item.id)}
+          aria-label={`Hapus notifikasi ${item.title}`}
+          title="Hapus notifikasi (atau geser kiri/kanan)"
+          className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[10px] text-muted transition-colors hover:bg-err/70 hover:text-nt"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function AppShell({
   user,
   onLogout,
@@ -162,10 +315,16 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [invitePopup, setInvitePopup] = useState<InvitePopupData | null>(null);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifLoading, setNotifLoading] = useState(false);
   const [notifError, setNotifError] = useState(false);
-  const [readNotifIds, setReadNotifIds] = useState<Set<string>>(() => new Set());
+  const [readNotifIds, setReadNotifIds] = useState<Set<string>>(() =>
+    loadStoredIdSet(`pas_notif_read_${user.id}`)
+  );
+  const [dismissedNotifIds, setDismissedNotifIds] = useState<Set<string>>(() =>
+    loadStoredIdSet(`pas_notif_dismissed_${user.id}`)
+  );
   const [notifSummary, setNotifSummary] = useState<NotificationSummary>({
     badgeCount: 0,
     items: [],
@@ -175,6 +334,21 @@ export function AppShell({
   const hamburgerRef = useRef<HTMLButtonElement>(null);
   const notifContainerRef = useRef<HTMLDivElement>(null);
   const prevMobileOpenRef = useRef(false);
+  const readNotifIdsRef = useRef<Set<string>>(readNotifIds);
+  const dismissedNotifIdsRef = useRef<Set<string>>(dismissedNotifIds);
+  const knownNotifIdsRef = useRef<Set<string> | null>(null);
+  const initialNotifFetchedRef = useRef(false);
+
+  useEffect(() => {
+    const storedRead = loadStoredIdSet(`pas_notif_read_${user.id}`);
+    const storedDismissed = loadStoredIdSet(`pas_notif_dismissed_${user.id}`);
+    readNotifIdsRef.current = storedRead;
+    dismissedNotifIdsRef.current = storedDismissed;
+    knownNotifIdsRef.current = null;
+    initialNotifFetchedRef.current = false;
+    setReadNotifIds(storedRead);
+    setDismissedNotifIds(storedDismissed);
+  }, [user.id]);
 
   const menus = user.role === "karyawan" ? KARYAWAN_MENUS : DIREKTUR_MENUS;
 
@@ -258,9 +432,11 @@ export function AppShell({
     };
   }, [notifOpen]);
 
-  const fetchNotifications = useCallback(async () => {
-    setNotifLoading(true);
-    setNotifError(false);
+  const fetchNotifications = useCallback(async (silent = false) => {
+    if (!silent) {
+      setNotifLoading(true);
+      setNotifError(false);
+    }
 
     try {
       let summary: ReturnType<typeof buildKaryawanNotifications>;
@@ -294,21 +470,51 @@ export function AppShell({
 
       const seenKey = `pas_seen_popups_${user.id}`;
       const legacyKey = `pas_seen_invites_${user.id}`;
-      const seenSet = new Set<string>();
-      try {
-        const rawNew = localStorage.getItem(seenKey);
-        const rawLegacy = localStorage.getItem(legacyKey);
-        if (rawNew) (JSON.parse(rawNew) as string[]).forEach((id) => seenSet.add(id));
-        if (rawLegacy) (JSON.parse(rawLegacy) as string[]).forEach((id) => seenSet.add(id));
-      } catch {
-        // Abaikan error storage pada mode privat
+      const entrySessionKey = `pas_entry_popup_shown_${user.id}`;
+      const seenSet = new Set<string>([
+        ...loadStoredIdSet(seenKey),
+        ...loadStoredIdSet(legacyKey),
+        ...readNotifIdsRef.current,
+        ...dismissedNotifIdsRef.current,
+      ]);
+
+      const prevKnown = knownNotifIdsRef.current;
+      const currentIds = new Set(summary.items.map((it) => it.id));
+      let candidate: DerivedNotification | undefined;
+
+      if (prevKnown === null) {
+        let entryAlreadyShown = false;
+        try {
+          entryAlreadyShown = sessionStorage.getItem(entrySessionKey) === "1";
+        } catch {
+          entryAlreadyShown = false;
+        }
+        if (!entryAlreadyShown) {
+          candidate =
+            (user.role === "karyawan"
+              ? summary.items.find((it) => it.id.startsWith("sch-inv-") && !seenSet.has(it.id))
+              : undefined) ||
+            summary.items.find((it) => it.actionable && !seenSet.has(it.id));
+          if (candidate) {
+            try {
+              sessionStorage.setItem(entrySessionKey, "1");
+            } catch {
+              // Abaikan error storage pada mode privat
+            }
+          }
+        }
+      } else {
+        const newlyArrived = summary.items.filter(
+          (it) => !prevKnown.has(it.id) && !seenSet.has(it.id)
+        );
+        candidate =
+          (user.role === "karyawan"
+            ? newlyArrived.find((it) => it.id.startsWith("sch-inv-"))
+            : undefined) ||
+          newlyArrived.find((it) => it.actionable);
       }
 
-      const candidate =
-        (user.role === "karyawan"
-          ? summary.items.find((it) => it.id.startsWith("sch-inv-") && !seenSet.has(it.id))
-          : undefined) ||
-        summary.items.find((it) => it.actionable && !seenSet.has(it.id));
+      knownNotifIdsRef.current = currentIds;
 
       if (candidate) {
         const isInvite = candidate.id.startsWith("sch-inv-");
@@ -349,19 +555,25 @@ export function AppShell({
         });
       }
     } catch {
-      setNotifError(true);
+      if (!silent) {
+        setNotifError(true);
+      }
     } finally {
-      setNotifLoading(false);
+      if (!silent) {
+        setNotifLoading(false);
+      }
     }
   }, [user.id, user.role]);
 
   useEffect(() => {
-    void fetchNotifications();
+    const isInitial = !initialNotifFetchedRef.current;
+    initialNotifFetchedRef.current = true;
+    void fetchNotifications(!isInitial);
   }, [fetchNotifications, location.pathname]);
 
   useEffect(() => {
     function handleDataUpdated() {
-      void fetchNotifications();
+      void fetchNotifications(true);
     }
 
     window.addEventListener("pas:data-updated", handleDataUpdated);
@@ -405,24 +617,63 @@ export function AppShell({
     };
   }, [user.id]);
 
+  const visibleNotifItems = useMemo(() => {
+    return notifSummary.items.filter((item) => !dismissedNotifIds.has(item.id));
+  }, [notifSummary.items, dismissedNotifIds]);
+
   const unreadCount = useMemo(() => {
-    return notifSummary.items.filter(
+    return visibleNotifItems.filter(
       (item) => item.actionable && !readNotifIds.has(item.id)
     ).length;
-  }, [notifSummary.items, readNotifIds]);
+  }, [visibleNotifItems, readNotifIds]);
 
-  const markNotifRead = useCallback((id: string) => {
-    setReadNotifIds((prev) => {
-      if (prev.has(id)) return prev;
-      const next = new Set(prev);
-      next.add(id);
-      return next;
-    });
-  }, []);
+  const markNotifRead = useCallback(
+    (id: string) => {
+      setReadNotifIds((prev) => {
+        if (prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.add(id);
+        readNotifIdsRef.current = next;
+        saveStoredIdSet(`pas_notif_read_${user.id}`, next);
+        return next;
+      });
+    },
+    [user.id]
+  );
 
   const markAllNotifRead = useCallback(() => {
-    setReadNotifIds(new Set(notifSummary.items.map((item) => item.id)));
-  }, [notifSummary.items]);
+    setReadNotifIds((prev) => {
+      const next = new Set(prev);
+      for (const item of notifSummary.items) {
+        next.add(item.id);
+      }
+      readNotifIdsRef.current = next;
+      saveStoredIdSet(`pas_notif_read_${user.id}`, next);
+      return next;
+    });
+  }, [notifSummary.items, user.id]);
+
+  const dismissNotifItem = useCallback(
+    (id: string) => {
+      setDismissedNotifIds((prev) => {
+        if (prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.add(id);
+        dismissedNotifIdsRef.current = next;
+        saveStoredIdSet(`pas_notif_dismissed_${user.id}`, next);
+        return next;
+      });
+      setReadNotifIds((prev) => {
+        if (prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.add(id);
+        readNotifIdsRef.current = next;
+        saveStoredIdSet(`pas_notif_read_${user.id}`, next);
+        return next;
+      });
+    },
+    [user.id]
+  );
 
   const dismissInvitePopup = useCallback(
     (markSeen = true) => {
@@ -631,7 +882,7 @@ export function AppShell({
 
                 <button
                   type="button"
-                  onClick={onLogout}
+                  onClick={() => setLogoutConfirmOpen(true)}
                   title="Keluar"
                   aria-label="Keluar"
                   className={`mt-2.5 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[12px] border border-ctrl-border bg-card text-[15px] font-bold text-ink transition-all duration-150 hover:-translate-y-[1px] hover:bg-soft ${
@@ -696,32 +947,73 @@ export function AppShell({
               </p>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2.5">
-              {user.role === "karyawan" && (
+            <div className="flex shrink-0 items-center gap-2">
+              {user.role === "karyawan" ? (
                 <>
                   <Link
-                    to="/karyawan/laporan-kerja"
-                    className="hidden min-h-[44px] items-center gap-2 rounded-[12px] border border-ctrl-border bg-card px-4 py-2 text-[15px] font-bold text-ink transition-all duration-150 hover:-translate-y-[1px] hover:bg-soft sm:inline-flex"
+                    to="/karyawan/kalender"
+                    title="Cek kalender kerja"
+                    aria-label="Cek kalender kerja"
+                    className={`hidden min-h-[44px] items-center gap-2 rounded-[12px] border px-3 py-2 text-[14px] font-bold transition-all duration-150 hover:-translate-y-[1px] sm:inline-flex xl:px-3.5 ${
+                      location.pathname === "/karyawan/kalender"
+                        ? "border-pr bg-soft text-pr-text"
+                        : "border-ctrl-border bg-card text-ink hover:bg-soft"
+                    }`}
                   >
-                    <ClipboardCheck
-                      className="h-[18px] w-[18px]"
+                    <Calendar
+                      className="h-[18px] w-[18px] shrink-0"
                       strokeWidth={1.8}
                       aria-hidden="true"
                     />
-                    <span>Cek laporan kerja</span>
+                    <span className="hidden md:inline">Kalender</span>
+                  </Link>
+                  <Link
+                    to="/karyawan/laporan-kerja"
+                    title="Cek laporan kerja"
+                    aria-label="Cek laporan kerja"
+                    className={`hidden min-h-[44px] items-center gap-2 rounded-[12px] border px-3 py-2 text-[14px] font-bold transition-all duration-150 hover:-translate-y-[1px] md:inline-flex xl:px-3.5 ${
+                      location.pathname === "/karyawan/laporan-kerja"
+                        ? "border-pr bg-soft text-pr-text"
+                        : "border-ctrl-border bg-card text-ink hover:bg-soft"
+                    }`}
+                  >
+                    <ClipboardCheck
+                      className="h-[18px] w-[18px] shrink-0"
+                      strokeWidth={1.8}
+                      aria-hidden="true"
+                    />
+                    <span className="hidden xl:inline">Laporan kerja</span>
                   </Link>
                   <Link
                     to="/karyawan/ajukan-jadwal"
-                    className="hidden min-h-[44px] items-center gap-2 rounded-[12px] bg-pr px-4 py-2 text-[15px] font-bold text-ink transition-all duration-150 hover:-translate-y-[1px] hover:bg-pr-hover sm:inline-flex"
+                    className="hidden min-h-[44px] items-center gap-2 rounded-[12px] bg-pr px-3.5 py-2 text-[14px] font-bold text-ink transition-all duration-150 hover:-translate-y-[1px] hover:bg-pr-hover sm:inline-flex"
                   >
                     <Plus
-                      className="h-[18px] w-[18px]"
+                      className="h-[18px] w-[18px] shrink-0"
                       strokeWidth={2}
                       aria-hidden="true"
                     />
-                    <span>Ajukan jadwal kerja</span>
+                    <span>Ajukan jadwal</span>
                   </Link>
                 </>
+              ) : (
+                <Link
+                  to="/direktur/kalender-tim"
+                  title="Cek kalender tim"
+                  aria-label="Cek kalender tim"
+                  className={`hidden min-h-[44px] items-center gap-2 rounded-[12px] border px-3.5 py-2 text-[14px] font-bold transition-all duration-150 hover:-translate-y-[1px] sm:inline-flex ${
+                    location.pathname === "/direktur/kalender-tim"
+                      ? "border-pr bg-soft text-pr-text"
+                      : "border-ctrl-border bg-card text-ink hover:bg-soft"
+                  }`}
+                >
+                  <Calendar
+                    className="h-[18px] w-[18px] shrink-0"
+                    strokeWidth={1.8}
+                    aria-hidden="true"
+                  />
+                  <span>Kalender tim</span>
+                </Link>
               )}
 
               <div ref={notifContainerRef} className="relative">
@@ -767,57 +1059,45 @@ export function AppShell({
                       )}
                     </div>
 
-                    {notifLoading && notifSummary.items.length === 0 ? (
+                    {notifLoading && visibleNotifItems.length === 0 ? (
                       <p className="border-t border-line py-4 text-[14px] text-muted">
                         Memuat ringkasan notifikasi...
                       </p>
-                    ) : notifError && notifSummary.items.length === 0 ? (
+                    ) : notifError && visibleNotifItems.length === 0 ? (
                       <div
                         role="alert"
                         className="rounded-[12px] bg-err px-3 py-2.5 text-[13px] font-semibold text-nt"
                       >
                         Gagal memuat notifikasi terbaru.
                       </div>
-                    ) : notifSummary.items.length === 0 ? (
+                    ) : visibleNotifItems.length === 0 ? (
                       <p className="border-t border-line py-4 text-[14px] text-muted">
-                        Semua pengajuan sudah tertangani.
+                        Tidak ada notifikasi.
                       </p>
                     ) : (
-                      <div className="max-h-[360px] divide-y divide-line overflow-y-auto border-t border-line">
-                        {notifSummary.items.map((item) => {
-                          const isUnread =
-                            item.actionable && !readNotifIds.has(item.id);
-                          return (
-                            <Link
-                              key={item.id}
-                              to={item.to}
-                              onClick={() => {
-                                markNotifRead(item.id);
-                                setNotifOpen(false);
-                              }}
-                              className="relative flex min-h-[44px] items-start gap-3 py-3 pr-2 transition-colors hover:bg-soft/60"
-                            >
-                              <span className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[12px] bg-soft text-ink">
-                                <NotificationIcon kind={item.kind} />
-                              </span>
-                              <span className="min-w-0 flex-1">
-                                <span className="block text-[14px] font-bold leading-snug text-ink">
-                                  {item.title}
-                                </span>
-                                <span className="block truncate text-[13px] text-muted">
-                                  {item.subtitle}
-                                </span>
-                              </span>
-                              {isUnread && (
-                                <span
-                                  aria-label="Belum dibaca"
-                                  className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-pr-text"
-                                />
-                              )}
-                            </Link>
-                          );
-                        })}
-                      </div>
+                      <>
+                        <p className="mb-2 text-[11px] text-muted">
+                          Geser kiri/kanan atau klik tanda silang untuk menghapus notifikasi.
+                        </p>
+                        <div className="max-h-[360px] divide-y divide-line overflow-y-auto border-t border-line">
+                          {visibleNotifItems.map((item) => {
+                            const isUnread =
+                              item.actionable && !readNotifIds.has(item.id);
+                            return (
+                              <SwipeableNotificationRow
+                                key={item.id}
+                                item={item}
+                                isUnread={isUnread}
+                                onRead={(id) => {
+                                  markNotifRead(id);
+                                  setNotifOpen(false);
+                                }}
+                                onDismiss={dismissNotifItem}
+                              />
+                            );
+                          })}
+                        </div>
+                      </>
                     )}
                   </div>
                 )}
@@ -891,7 +1171,7 @@ export function AppShell({
                         className="flex min-h-[44px] items-center gap-3 rounded-[12px] px-3 text-[14px] font-bold text-ink transition-colors hover:bg-field"
                       >
                         <UserCircle2 className="h-[18px] w-[18px] text-muted" aria-hidden="true" />
-                        <span>Profil & Rekening</span>
+                        <span>{user.role === "direktur" ? "Edit Profile" : "Profil & Rekening"}</span>
                         <ChevronRight className="ml-auto h-4 w-4 text-muted" aria-hidden="true" />
                       </Link>
 
@@ -901,7 +1181,7 @@ export function AppShell({
                           role="menuitem"
                           onClick={() => {
                             setMobileOpen(false); setMoreMenuOpen(false);
-                            onLogout();
+                            setLogoutConfirmOpen(true);
                           }}
                           className="flex min-h-[44px] w-full items-center gap-3 rounded-[12px] px-3 text-[14px] font-bold text-nt transition-colors hover:bg-err/70"
                         >
@@ -979,6 +1259,24 @@ export function AppShell({
             onDismiss={dismissInvitePopup}
           />
         )}
+        <PanicAlertModal
+          open={logoutConfirmOpen}
+          onClose={() => setLogoutConfirmOpen(false)}
+          title="Konfirmasi Keluar"
+          message="Apakah Anda yakin ingin keluar dari akun ini?"
+          secondaryLabel="Batal"
+          onSecondaryAction={() => setLogoutConfirmOpen(false)}
+          primaryLabel="Ya, Keluar"
+          onPrimaryAction={() => {
+            setLogoutConfirmOpen(false);
+            try {
+              sessionStorage.removeItem(`pas_entry_popup_shown_${user.id}`);
+            } catch {
+              // Abaikan error storage pada mode privat
+            }
+            onLogout();
+          }}
+        />
         {/* Mobile Bottom Navigation: Minimal Clean */}
         <nav
           aria-label="Navigasi bawah mobile"
